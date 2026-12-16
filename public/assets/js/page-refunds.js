@@ -297,7 +297,7 @@
       '<div class="form-grid">' +
         '<div class="field span-all"><label for="rfReason">拒绝原因<span class="req">*</span></label>' +
           '<select class="select" id="rfReason" disabled><option value="">正在获取拒绝原因…</option></select>' +
-          '<span class="field-hint" id="rfReasonHint">原因列表来自闲管家接口，按订单返回</span></div>' +
+          '<span class="field-hint" id="rfReasonHint"></span></div>' +
         '<div class="field span-all"><label for="rfExplain">拒绝说明（可选）</label>' +
           '<textarea class="textarea" id="rfExplain" rows="3" placeholder="补充说明，帮助买家理解拒绝原因"></textarea></div>' +
       '</div>';
@@ -326,7 +326,7 @@
             }
             sel.innerHTML = '<option value="">请选择拒绝原因</option>' + reasons.map(r => '<option value="' + U.esc(r) + '">' + U.esc(r) + '</option>').join('');
             sel.disabled = false;
-            hint.textContent = '共 ' + reasons.length + ' 个可选原因';
+
           })
           .catch(e => {
             sel.innerHTML = '<option value="">获取拒绝原因失败</option>';

@@ -295,9 +295,9 @@
       size: 'sm',
       body:
         '<div class="form-grid" style="grid-template-columns:1fr">' +
-          '<div class="field"><label for="catName">分类名称<span class="req">*</span> <span class="field-hint">最多 20 字</span></label>' +
+          '<div class="field"><label for="catName">分类名称<span class="req">*</span></label>' +
             '<input class="input" id="catName" type="text" maxlength="20" value="' + U.esc(isEdit ? cat.category_name || '' : '') + '" placeholder="例如：游戏加速器"></div>' +
-          '<div class="field"><label for="catRemark">备注<span class="req">*</span> <span class="field-hint">最多 50 字</span></label>' +
+          '<div class="field"><label for="catRemark">备注<span class="req">*</span></label>' +
             '<textarea class="textarea" id="catRemark" maxlength="50" rows="3" placeholder="备注说明">' + U.esc(isEdit ? cat.remark || '' : '') + '</textarea></div>' +
         '</div>',
       footer:
@@ -392,7 +392,7 @@
       size: 'md',
       body:
         '<div class="stock-target">' +
-          '<div><div class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</div><div class="t-sub">每行一条卡密，按换行拆分；空白行会被忽略</div></div>' +
+          '<div><div class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</div></div>' +
           '<div class="t-stock"><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b><span>当前库存</span></div>' +
         '</div>' +
         '<div class="field">' +
@@ -402,16 +402,14 @@
         '<div class="form-grid cols-2" style="margin-top:12px">' +
           '<div class="field"><label for="stCost">每张成本（元）</label>' +
             '<input class="input" id="stCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '">' +
-            '<span class="field-hint">提交时换算为分：<b id="stCostFen">0</b> 分</span></div>' +
+            '<span class="field-hint">= <b id="stCostFen">0</b> 分</span></div>' +
           '<div class="field"><label>选项</label>' +
             '<div class="check-row" style="padding-top:7px">' +
               '<label class="check"><input type="checkbox" id="stPriority" checked><span>优先售出</span></label>' +
               '<label class="check"><input type="checkbox" id="stCover"><span>覆盖现有库存</span></label>' +
             '</div>' +
-            '<span class="field-hint">固定以 is_repeat: true 提交（重复卡密自动跳过）</span>' +
           '</div>' +
-        '</div>' +
-        '<div class="notice" style="margin-top:12px">' + U.icon('info') + '<span>默认成本取卡种当前成本 ' + U.yuanText(kind.cost) + '。若卡种成本为 0，这里默认按 1.00 元计，请按实际进价修改。</span></div>',
+        '</div>',
       footer:
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
         '<button type="button" class="btn btn-primary" data-act="save">' + U.icon('check') + '提交添加</button>',
@@ -497,7 +495,7 @@
           '<div class="field"><label for="keName">卡种名称<span class="req">*</span></label><input class="input" id="keName" type="text" value="' + U.esc(kind.kind_name || '') + '"></div>' +
           '<div class="field"><label for="keAlias">卡种别名（可选）</label><input class="input" id="keAlias" type="text" value="' + U.esc(kind.kind_alias || '') + '"></div>' +
           '<div class="field"><label for="keCat">分类 ID</label><input class="input" id="keCat" type="number" inputmode="numeric" value="' + U.esc(catVal) + '" placeholder="留空表示不修改"></div>' +
-          '<div class="field"><label for="keCost">卡种成本（元）</label><input class="input" id="keCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '"><span class="field-hint">仅当修改此输入框时才提交 cost（换算为分）</span></div>' +
+          '<div class="field"><label for="keCost">卡种成本（元）</label><input class="input" id="keCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '"></div>' +
           '<div class="field"><label for="keCardType">卡号类型<span class="req">*</span></label><select class="select" id="keCardType">' + opts(cardTypes, kind.card_type || 1) + '</select></div>' +
           '<div class="field"><label for="kePwdType">密码类型</label><select class="select" id="kePwdType">' + opts(pwdTypes, kind.pwd_type || 1) + '</select></div>' +
           '<div class="field"><label for="keCardPrefix">卡号前缀</label><input class="input" id="keCardPrefix" type="text" value="' + U.esc(kind.card_prefix || '') + '"></div>' +
@@ -505,8 +503,7 @@
           '<div class="field"><label for="keSep">分隔符</label><select class="select" id="keSep">' + opts(seps, kind.separator || 0) + '</select></div>' +
           '<div class="field"><label for="keWarning">预警阈值</label><input class="input" id="keWarning" type="number" min="0" inputmode="numeric" value="' + U.esc(Number(kind.stock_warning) > 0 ? kind.stock_warning : '') + '" placeholder="0 表示不预警"></div>' +
           '<div class="field"><label for="keSort">排序值</label><input class="input" id="keSort" type="number" inputmode="numeric" value="' + U.esc(kind.sort != null ? kind.sort : '') + '"></div>' +
-        '</div>' +
-        '<div class="notice" style="margin-top:12px">' + U.icon('info') + '<span>名称、别名、前缀等留空表示不提交该字段；分隔符、排序值、成本仅在改动时提交。</span></div>',
+        '</div>',
       footer:
         '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
         '<button type="button" class="btn btn-primary" data-act="save">' + U.icon('check') + '保存</button>',

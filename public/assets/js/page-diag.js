@@ -27,17 +27,13 @@
 
   function shellHtml() {
     const direct = isDirect();
-    const sub = direct
-      ? '当前通道：浏览器直连闲管家源站（本地签名）。会先测 3 次最轻的签名请求（商品列表 page_size=1），再测商品、订单、售后、卡密各接口的真实响应耗时。直连没有中转服务，也不存在边缘缓存，测到的就是源站真实速度。'
-      : '当前通道：Cloudflare Pages Functions / Worker 中转。依次测量「本机 → 中转服务」的连通耗时（/ping），以及商品、订单、售后、卡密各接口的真实响应耗时。如果只返回 ok 的 /ping 都很慢，说明瓶颈在网络线路而不是网页；如果 /ping 很快、业务接口很慢，说明慢在中转服务回源闲管家接口或边缘缓存未命中。';
     return '' +
       '<div class="diag-hero">' +
         '<div>' +
           '<h2>网络与接口测速</h2>' +
-          '<p>' + sub + '</p>' +
         '</div>' +
         '<div class="diag-hero-actions">' +
-          (direct ? '' : '<label class="check" title="勾选后请求带 X-Force-Refresh，跳过中转边缘缓存直接回源，用于测源站真实速度"><input type="checkbox" id="dForce"><span>强制回源测速</span></label>') +
+          (direct ? '' : '<label class="check" title="跳过边缘缓存直接回源"><input type="checkbox" id="dForce"><span>强制回源</span></label>') +
           '<button type="button" class="btn btn-primary btn-lg" data-act="run">' + U.icon('bolt') + '开始测速</button>' +
         '</div>' +
       '</div>' +
@@ -46,39 +42,20 @@
         kpiHtml(direct ? '连通性（直连）中位数' : '连通性 /ping 中位数', '—', '', '尚未测试', '') +
         kpiHtml('业务接口平均耗时', '—', '', '尚未测试', '') +
         kpiHtml('最慢接口', '—', '', '尚未测试', '') +
-        kpiHtml('综合判定', '待测', '', '点击「开始测速」获取实时数据', '') +
+        kpiHtml('综合判定', '待测', '', '尚未测试', '') +
       '</div>' +
 
-      '<div class="verdict" id="dVerdict">' + U.icon('info') + '<div>点击右上角「开始测速」，会依次请求 1 次连通性接口和 5 个只读业务接口（不会修改任何数据）。测速完成后这里会给出瓶颈判断。</div></div>' +
+      '<div class="verdict" id="dVerdict">' + U.icon('info') + '<div>点击「开始测速」获取实时数据</div></div>' +
 
       '<div class="card diag-card" style="margin-top:14px">' +
         '<div class="diag-card-head"><h3>' + U.icon('activity') + '各接口响应耗时</h3><span class="sub" id="dTime">未测试</span></div>' +
-        '<div class="diag-card-body" id="dRows"><div class="muted" style="font-size:12.5px;padding:6px 0 4px">测速结果会显示在这里：绿色 &lt;800ms 流畅，黄色 800–2000ms 偏慢，红色 &gt;2000ms 很慢。</div></div>' +
-        '<div class="diag-card-body diag-cache-hint">耗时 = 本机 → CF 边缘（参考 /ping）+ 边缘处理；标签「回源」表示还要加上 CF 边缘 → 闲管家源站的一整趟往返（常见几百毫秒到 1 秒多），「缓存命中」直接取边缘缓存不访问源站，所以接近 /ping 的耗时。新建或默认部署后第一次请求都是回源，再点一次「开始测速」即可看到缓存命中效果。</div>' +
+        '<div class="diag-card-body" id="dRows"><div class="muted" style="font-size:12.5px;padding:6px 0 4px">尚无测速结果</div></div>' +
       '</div>' +
 
       '<div class="card diag-card">' +
         '<div class="diag-card-head"><h3>' + U.icon('clock') + '最近请求日志 <span class="sub" id="dLogCount"></span></h3><button type="button" class="btn btn-ghost btn-sm" data-act="clear-log">清空日志</button></div>' +
         '<div class="diag-card-body"><div class="log-wrap" id="dLog"></div></div>' +
-      '</div>' +
-
-      '<div class="card diag-card">' +
-        '<div class="diag-card-head"><h3>' + U.icon('info') + '旧版页面为什么卡：代码审查结论</h3></div>' +
-        '<div class="diag-card-body">' +
-          '<div class="cause-list">' +
-            cause(1, '<b>打开商品页就自动预取整页详情</b>：列表接口本身不返回图片，旧版每次加载都会对当页最多 10 个商品逐个请求 <code>product/detail</code>（并发 3）；每返回一条就整行重绘一次，缩略图重新加载、卡片高度跳动，首屏要等 10 个慢请求陆续返回才"看起来完整"。') +
-            cause(2, '<b>每个列表卡片都用了毛玻璃</b>：每行 <code>backdrop-filter: blur(30–40px)</code> + 全屏多层径向渐变模糊背景动画，低端手机/内置浏览器 GPU 合成压力大，滚动和点击都会掉帧。') +
-            cause(3, '<b>四个独立 HTML 页面</b>：商品、订单、售后、卡密各自整页跳转、重新拉数据、重新注册点击拦截；导航还有 1.5–2 秒的 <code>nav-locked</code> 冷却，表现为"点了没反应"。') +
-            cause(4, '<b>所有提示/确认都用 alert / confirm</b>：阻塞主线程，弹窗期间页面完全冻结，连续操作体验很差。') +
-            cause(5, '<b>售后页每次都强制回源</b>：<code>X-Force-Refresh</code> 让 Worker 跳过缓存直接请求闲管家源站，旧版售后页每次加载/翻页/看详情都带着它；商品页手动刷新也强制回源。实测源站单次 1.7–5 秒，强制刷新自然慢。') +
-            cause(6, '<b>请求失败没有兜底</b>：实测偶发连接被重置（HTTP 000），旧版对只读请求不做重试，失败就只剩一行报错；且旧的卡密页把接口返回的"元"当成"分"再除 100，成本显示和提交都会差 100 倍（新版已修正）。') +
-          '</div>' +
-        '</div>' +
       '</div>';
-  }
-
-  function cause(n, html) {
-    return '<div class="cause-item"><span class="cause-num">' + n + '</span><div>' + html + '</div></div>';
   }
 
   function kpiHtml(label, value, tone, sub, id) {
@@ -166,46 +143,40 @@
       return {
         tone: 'bad', short: direct ? '闲管家源站不可达' : '中转服务不可达', shortSub: '连通性测试全部失败',
         title: direct ? '无法连接闲管家源站' : '无法连接中转服务',
-        html: '3 次' + connName + '全部失败，说明当前网络到 <b>' + connUrl + '</b> 不通（可能网络中断、代理异常' + (direct ? '、接口地址填错，或 AppKey / AppSecret 不正确' : '、中转服务未部署或域名失效') + '）。请先检查网络，或打开右上角「系统设置」核对连接参数。'
+        html: '当前网络无法访问 <b>' + connUrl + '</b>，请检查网络或「系统设置」中的连接参数。'
       };
     }
     let tail = '';
-    if (state.force && !direct) tail += '<br>本次勾选了「强制回源」，所有业务请求带 <code>X-Force-Refresh</code> 绕过了中转服务的边缘缓存，耗时天然高于日常访问。';
-    if (failData.length) tail += '<br>有 ' + failData.length + ' 个接口请求失败：' + U.esc(failData.map(f => f.name).join('、')) + '，可能是源站限流或连接被重置（新版已对只读请求自动重试 1 次）。';
+    if (state.force && !direct) tail += '<br>已勾选「强制回源」，本次耗时高于日常访问。';
+    if (failData.length) tail += '<br>' + failData.length + ' 个接口失败：' + U.esc(failData.map(f => f.name).join('、'));
 
     if (pingMed > 1000) {
       return {
         tone: 'bad', short: '网络线路慢', shortSub: '连通性中位数 ' + U.ms(pingMed),
-        title: direct ? '瓶颈在「本机 → 闲管家源站」的网络链路，不是网页本身' : '瓶颈在「本机 → Cloudflare 边缘」的网络链路，不是网页本身',
-        html: '最轻的一次' + connName + '中位数就要 <b>' + U.ms(pingMed) + '</b>（最快 ' + U.ms(Math.min.apply(null, okPings)) + '，最慢 ' + U.ms(Math.max.apply(null, okPings)) + '），' + (direct ? '它只查 1 条商品数据，已经是负担最小的请求。' : '它不查数据库、不调闲管家接口。') +
-          '这意味着无论前端怎么写，每次请求都要先付出这段网络耗时；旧版还会一次并发多个请求并整行重绘，所以体感更卡。' +
-          (direct ? '建议：换一条网络 / 关闭或更换代理线路后再测；若线路无法改变，新版通过本地缓存先显示旧数据来减少等待。' : '建议：换一条网络/关闭或更换代理线路，或把 Pages 自定义域名 / Worker 接入对国内更友好的线路后再测。') +
-          (dataAvg !== null ? '<br>业务接口平均 <b>' + U.ms(dataAvg) + '</b>，其中约 ' + U.ms(pingMed) + ' 是这段链路的基础耗时。' : '') + tail
+        title: '网络链路偏慢',
+        html: '最轻请求的中位数就要 <b>' + U.ms(pingMed) + '</b>，瓶颈在网络线路，不在网页本身。' +
+          (dataAvg !== null ? '业务接口平均 <b>' + U.ms(dataAvg) + '</b>。' : '') + tail
       };
     }
     if (dataAvg !== null && dataAvg > Math.max(1500, pingMed * 3)) {
       return {
         tone: 'warn', short: direct ? '源站接口偏慢' : '接口回源慢', shortSub: '连通性 ' + U.ms(pingMed) + ' · 业务平均 ' + U.ms(dataAvg),
-        title: direct ? '链路正常，慢在闲管家源站业务接口本身' : '中转服务连通正常，慢在业务接口（回源闲管家或缓存未命中）',
-        html: '连通性' + connName + '中位数仅 <b>' + U.ms(pingMed) + '</b>，但 5 个业务接口平均 <b>' + U.ms(dataAvg) + '</b>。' +
-          (direct ? '说明瓶颈在闲管家源站处理列表查询这一段，直连已经是最短路径。' : '说明瓶颈在中转服务调用闲管家源站接口这一段（或请求没有命中边缘缓存）。') +
-          '<br>新版已做的缓解：本地 5 分钟缓存 + 过期时先显示旧数据再后台同步；只读接口自动去重；失败自动重试 1 次；不再为列表预取全部详情。' +
-          (direct ? '若想进一步提速，可调大「本地缓存（分钟）」，或减少每页条数。' : '若想进一步提速，可在 Cloudflare 端核对 CACHE_TTL_SECONDS 与 X-Proxy-Cache 命中情况。') + tail
+        title: direct ? '慢在闲管家源站业务接口' : '慢在业务接口回源',
+        html: '连通性中位数 <b>' + U.ms(pingMed) + '</b>，业务接口平均 <b>' + U.ms(dataAvg) + '</b>。' +
+          (direct ? '瓶颈在源站处理查询本身。' : '首次回源较慢，命中边缘缓存后会接近连通性耗时。') + tail
       };
     }
     if (pingMed > 500) {
       return {
         tone: 'warn', short: '链路偏慢', shortSub: '连通性中位数 ' + U.ms(pingMed) + (dataAvg !== null ? ' · 业务平均 ' + U.ms(dataAvg) : ''),
-        title: '当前响应偏慢，但仍在可用范围',
-        html: '连通性中位数 <b>' + U.ms(pingMed) + '</b>' + (dataAvg !== null ? '，业务接口平均 <b>' + U.ms(dataAvg) + '</b>' : '') + '。' +
-          '新版通过缓存秒开、骨架屏、非阻塞提示降低了体感卡顿；若持续偏慢，建议优先排查网络线路。' + tail
+        title: '响应偏慢，仍可用',
+        html: '连通性中位数 <b>' + U.ms(pingMed) + '</b>' + (dataAvg !== null ? '，业务接口平均 <b>' + U.ms(dataAvg) + '</b>' : '') + '。' + tail
       };
     }
     return {
       tone: 'good', short: '响应正常', shortSub: '连通性 ' + U.ms(pingMed) + (dataAvg !== null ? ' · 业务平均 ' + U.ms(dataAvg) : ''),
       title: '链路与接口响应正常',
-      html: '连通性中位数 <b>' + U.ms(pingMed) + '</b>' + (dataAvg !== null ? '，业务接口平均 <b>' + U.ms(dataAvg) + '</b>' : '') + '。' +
-        '如果仍觉得旧版卡，问题主要在前端（预取重绘、毛玻璃开销、整页跳转、阻塞弹窗），新版已针对这些点重写。' + tail
+      html: '连通性中位数 <b>' + U.ms(pingMed) + '</b>' + (dataAvg !== null ? '，业务接口平均 <b>' + U.ms(dataAvg) + '</b>' : '') + '。' + tail
     };
   }
 

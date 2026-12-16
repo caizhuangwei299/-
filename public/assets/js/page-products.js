@@ -321,7 +321,7 @@
       '</div>';
     });
     return '<section class="sku-panel" data-sku-panel="' + U.esc(id) + '">' +
-      '<div class="sku-panel-head"><h4>' + U.icon('layers') + '规格列表 <span class="hint">共 ' + skus.length + ' 个 · 可直接改价 / 改库存，保存时提交全部规格</span></h4><button type="button" class="btn btn-ghost btn-sm" data-act="sku-close">收起</button></div>' +
+      '<div class="sku-panel-head"><h4>' + U.icon('layers') + '规格列表 <span class="hint">共 ' + skus.length + ' 个</span></h4><button type="button" class="btn btn-ghost btn-sm" data-act="sku-close">收起</button></div>' +
       '<div class="sku-edit-head"><span>规格名称</span><span>价格（元）</span><span>库存</span></div>' +
       rows +
       '<div class="sku-panel-foot">' +
@@ -839,13 +839,12 @@
             '<input class="input" id="peStock" type="number" step="1" min="0" inputmode="numeric" value="' + U.esc(stock != null ? stock : '') + '" placeholder="总库存数量"></div>' +
           '<div class="field span-all"><label for="peContent">商品描述<span class="req">*</span></label>' +
             '<textarea class="textarea" id="peContent" rows="6" placeholder="请输入商品描述，支持换行">' + U.esc(content) + '</textarea></div>' +
-          '<div class="field span-all"><label for="peImages">商品图片链接<span class="req">*</span> <span class="field-hint">每行一个链接，1～' + MAX_IMAGES + ' 张</span></label>' +
+          '<div class="field span-all"><label for="peImages">商品图片链接<span class="req">*</span></label>' +
             '<textarea class="textarea" id="peImages" rows="3" placeholder="每行一个图片链接">' + U.esc(editImages.join('\n')) + '</textarea>' +
             '<div class="img-edit-grid" id="pePreview"></div>' +
           '</div>' +
         '</div>' +
-        skuHtml +
-        '<div class="notice" style="margin-top:14px">' + U.icon('info') + '<span>保存时将以店铺「<b>' + U.esc(Config.get().storeName) + '</b>」的身份提交，商品与全部规格会一起更新。</span></div>'
+        skuHtml
       );
       drawer.setFooter(
         '<button type="button" class="btn btn-ghost" data-act="cancel-edit">取消</button>' +
