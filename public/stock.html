@@ -1,0 +1,971 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ff5a1f">
+<title>快速添加卡密库存</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5a1f'/%3E%3Ctext x='32' y='45' font-size='34' font-weight='800' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E加%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --surface: #ffffff;
+    --surface-2: #f8fafc;
+    --border: #e6eaf0;
+    --border-strong: #d7dde7;
+    --text: #0f172a;
+    --text-2: #4b5a70;
+    --text-3: #8794a7;
+    --brand: #ff5a1f;
+    --brand-600: #e8480f;
+    --brand-soft: #fff0e8;
+    --green: #12924f;
+    --green-soft: #e6f6ed;
+    --red: #d92d20;
+    --red-soft: #fdeceb;
+    --amber: #b45309;
+    --amber-soft: #fff3df;
+    --blue: #1d5fd6;
+    --blue-soft: #e8f0ff;
+    --radius: 14px;
+    --radius-sm: 10px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 16px 14px 48px; }
+
+  /* 顶栏 */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo {
+    flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--brand);
+    color: #fff; font-size: 19px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  }
+  .brand h1 { margin: 0; font-size: 17px; line-height: 1.25; letter-spacing: -.2px; }
+  .brand p { margin: 2px 0 0; font-size: 11.5px; color: var(--text-3); }
+  .top-right { display: flex; align-items: center; gap: 8px; flex: none; }
+  .conn { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+  .conn i { width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .conn.ok i { background: var(--green); }
+  .conn.err i { background: var(--red); }
+  .conn.busy i { background: var(--amber); }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  }
+  .icon-btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
+  .icon-btn svg { width: 17px; height: 17px; }
+
+  /* 设置面板 */
+  .cfg-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  .cfg-panel h3 { margin: 0 0 4px; font-size: 13.5px; }
+  .cfg-panel .tip { margin: 0 0 10px; font-size: 11.5px; color: var(--text-3); line-height: 1.55; }
+  .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cfg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .cfg-result { font-size: 12px; color: var(--text-3); word-break: break-all; }
+  .cfg-result.ok { color: var(--green); }
+  .cfg-result.err { color: var(--red); }
+
+  /* 横幅 */
+  .banner { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.55; margin-bottom: 12px; background: var(--red-soft); color: var(--red); }
+  .banner.warn { background: var(--amber-soft); color: var(--amber); }
+  .banner .grow { flex: 1; min-width: 0; word-break: break-word; }
+  .banner button { flex: none; border: 0; background: rgba(0,0,0,.06); border-radius: 7px; padding: 4px 9px; font-size: 12px; font-weight: 600; cursor: pointer; color: inherit; }
+
+  /* 卡片 */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .step {
+    flex: none; width: 24px; height: 24px; border-radius: 8px; background: var(--brand-soft); color: var(--brand-600);
+    font-size: 12.5px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center;
+  }
+  .card-head h2 { margin: 0; font-size: 14.5px; letter-spacing: -.1px; }
+  .card-head .sub { margin-left: auto; font-size: 11.5px; color: var(--text-3); text-align: right; }
+  .link-btn { border: 0; background: transparent; color: var(--blue); font-size: 12px; font-weight: 600; cursor: pointer; padding: 3px 5px; border-radius: 6px; white-space: nowrap; }
+  .link-btn:hover { background: var(--blue-soft); }
+
+  .field { margin-bottom: 12px; min-width: 0; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 5px; }
+  .req { color: var(--red); margin-left: 2px; }
+  .input, .select, .textarea {
+    width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: #fff;
+    padding: 10px 11px; font-size: 16px; line-height: 1.4; outline: none; transition: border-color .12s, box-shadow .12s;
+  }
+  .input:focus, .select:focus, .textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(255, 90, 31, .12); }
+  .input::placeholder, .textarea::placeholder { color: #a5b0c0; }
+  .select { appearance: none; -webkit-appearance: none; padding-right: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%238794a7' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; cursor: pointer; text-overflow: ellipsis; }
+  .textarea { font-family: var(--mono); font-size: 14px; line-height: 1.6; min-height: 190px; resize: vertical; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+  .hint { display: block; margin-top: 5px; font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
+  .hint b { color: var(--text-2); }
+  .mono { font-family: var(--mono); }
+
+  .search-row { display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .sel-empty { margin-top: 10px; padding: 11px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-3); text-align: center; }
+  .sel-card { margin-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border); background: var(--surface-2); border-radius: var(--radius-sm); }
+  .sel-main { min-width: 0; }
+  .sel-name { font-size: 14px; font-weight: 700; word-break: break-word; }
+  .sel-sub { margin-top: 3px; font-size: 11px; color: var(--text-3); display: flex; gap: 8px; flex-wrap: wrap; }
+  .sel-stats { display: flex; gap: 12px; flex: none; text-align: center; }
+  .sel-stats b { display: block; font-size: 15px; font-weight: 700; font-family: var(--mono); line-height: 1.25; }
+  .sel-stats b.zero { color: var(--red); }
+  .sel-stats span { display: block; font-size: 10.5px; color: var(--text-3); margin-top: 1px; white-space: nowrap; }
+
+  .line-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; }
+  .line-head label { margin: 0; }
+  .line-info { font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  .line-info.warn { color: var(--amber); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .checks { display: flex; flex-direction: column; gap: 7px; padding-top: 3px; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; user-select: none; }
+  .check input { width: 17px; height: 17px; accent-color: var(--brand); margin: 0; flex: none; }
+
+  .submit-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+  .btn { border: 0; border-radius: var(--radius-sm); padding: 11px 16px; font-size: 15px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .btn-primary { flex: 1; background: var(--brand); color: #fff; min-height: 46px; }
+  .btn-primary:hover:not(:disabled) { background: var(--brand-600); }
+  .btn-primary:disabled { background: #e3e8ef; color: #98a4b5; cursor: not-allowed; }
+  .btn-ghost { background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text-2); font-weight: 600; font-size: 13px; padding: 9px 12px; }
+  .btn-ghost:hover { border-color: var(--text-3); }
+  .spin { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result { margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.6; word-break: break-word; }
+  .result.ok { background: var(--green-soft); color: var(--green); }
+  .result.err { background: var(--red-soft); color: var(--red); }
+  .result b { font-weight: 800; }
+
+  /* 最近提交 */
+  .hist-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+  .hist-row:last-child { border-bottom: 0; padding-bottom: 0; }
+  .hist-time { flex: none; width: 82px; color: var(--text-3); font-size: 11.5px; font-family: var(--mono); }
+  .hist-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+  .hist-num { flex: none; font-weight: 700; font-family: var(--mono); }
+  .hist-cost { flex: none; color: var(--text-3); font-size: 11.5px; width: 62px; text-align: right; }
+  .empty-note { font-size: 12px; color: var(--text-3); }
+
+  .foot { text-align: center; font-size: 11px; color: var(--text-3); margin-top: 18px; line-height: 1.7; }
+
+  /* Toast */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 10px);
+    background: #101828; color: #fff; padding: 9px 15px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+    opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; z-index: 90; max-width: calc(100vw - 32px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 确认弹窗 */
+  .mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .45); display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 100; }
+  .dialog { width: 100%; max-width: 400px; background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 20px 50px rgba(15, 23, 42, .22); }
+  .dialog h3 { margin: 0 0 8px; font-size: 15.5px; }
+  .dialog p { margin: 0 0 16px; font-size: 13px; color: var(--text-2); line-height: 1.65; word-break: break-word; }
+  .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .dialog-actions .btn { flex: none; min-height: 40px; padding: 9px 14px; font-size: 13.5px; }
+  .btn-danger { background: var(--red); color: #fff; }
+
+  [hidden] { display: none !important; }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 12px 11px 40px; }
+    .brand p { display: none; }
+    .cfg-grid, .grid2 { grid-template-columns: 1fr; }
+    .sel-card { flex-direction: column; align-items: stretch; }
+    .sel-stats { justify-content: space-around; padding-top: 8px; border-top: 1px dashed var(--border); }
+    .card-head .sub { max-width: 48%; }
+    .hist-cost { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="logo">加</span>
+      <div>
+        <h1>快速添加卡密库存</h1>
+        <p>选卡种 → 粘贴卡密 → 提交，只加载必要数据</p>
+      </div>
+    </div>
+    <div class="top-right">
+      <span class="conn" id="conn"><i></i><span id="connText">连接中…</span></span>
+      <button type="button" class="icon-btn" id="btnCfg" title="连接设置" aria-label="连接设置">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 连接设置（默认同源，无需配置） -->
+  <section class="cfg-panel" id="cfgPanel" hidden>
+    <h3>连接设置</h3>
+    <p class="tip">与主工作台共用同一个 Cloudflare Pages 后端（<code>/api/gw</code>）。在本站点（如 <code>https://xxx.pages.dev/stock.html</code>）打开时留空即可；若把本页面单独放到别处，或直接双击本地文件打开，请填写已部署的 Pages 地址。</p>
+    <div class="cfg-grid">
+      <div class="field" style="margin:0">
+        <label for="cfgBase">后端地址（留空 = 当前站点同源）</label>
+        <input class="input" id="cfgBase" type="url" placeholder="https://xxx.pages.dev" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="field" style="margin:0">
+        <label for="cfgToken">访问口令（服务端未设 ACCESS_TOKEN 则留空）</label>
+        <input class="input" id="cfgToken" type="password" placeholder="与后端环境变量 ACCESS_TOKEN 一致" spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+    <div class="cfg-actions">
+      <button type="button" class="btn btn-primary" id="cfgSave" style="flex:none;min-height:38px;padding:9px 14px;font-size:13.5px">保存并测试</button>
+      <button type="button" class="btn btn-ghost" id="cfgCancel">收起</button>
+      <span class="cfg-result" id="cfgResult"></span>
+    </div>
+  </section>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <main>
+    <!-- 第 1 步：选卡种 -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step">1</span>
+        <h2>选择卡种</h2>
+        <span class="sub" id="kindNote"></span>
+        <button type="button" class="link-btn" id="btnReload" title="重新加载卡种列表">刷新</button>
+      </div>
+
+      <div class="field" style="margin-bottom:8px">
+        <label for="kSearch">搜索卡种（名称或 ID）</label>
+        <input class="input" id="kSearch" type="search" placeholder="输入关键词筛选，留空显示全部已加载卡种" autocomplete="off" enterkeyhint="search">
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="kSelect">卡种<span class="req">*</span></label>
+        <select class="select" id="kSelect">
+          <option value="">请选择卡种…</option>
+        </select>
+      </div>
+
+      <div class="sel-empty" id="selEmpty">尚未选择卡种</div>
+      <div class="sel-card" id="selCard" hidden>
+        <div class="sel-main">
+          <div class="sel-name" id="selName"></div>
+          <div class="sel-sub"><span class="mono" id="selId"></span><span id="selType"></span></div>
+        </div>
+        <div class="sel-stats">
+          <div><b id="selStock">-</b><span>当前库存</span></div>
+          <div><b id="selSold">-</b><span>已售</span></div>
+          <div><b id="selCost">-</b><span>卡种成本</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第 2 步：粘贴卡密 -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step">2</span>
+        <h2>粘贴卡密</h2>
+        <span class="sub">每行一条，空白行忽略</span>
+        <button type="button" class="link-btn" id="btnClearCards">清空</button>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <div class="line-head">
+          <label for="cards">卡密内容<span class="req">*</span></label>
+          <span class="line-info" id="lineInfo">0 条</span>
+        </div>
+        <textarea class="textarea" id="cards" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="每行一条卡密（写入卡密密码字段），例如：&#10;ABC123456789&#10;DEF987654321"></textarea>
+        <span class="hint">提交时会自动去掉首尾空格、忽略空行，并把重复的卡密合并为一条（后端同时以 <b>is_repeat: true</b> 提交，重复卡密自动跳过）。</span>
+      </div>
+    </section>
+
+    <!-- 第 3 步：成本与提交 -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step">3</span>
+        <h2>成本与提交</h2>
+      </div>
+      <div class="grid2">
+        <div class="field" style="margin:0">
+          <label for="cost">每张成本（元）<span class="req">*</span></label>
+          <input class="input" id="cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00">
+          <span class="hint">提交时换算为分：<b id="costFen">0</b> 分。默认取所选卡种的卡种成本；若卡种成本为 0，默认按 1.00 元计，请按实际进价修改。</span>
+        </div>
+        <div class="field" style="margin:0">
+          <label>选项</label>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="optPriority" checked><span>优先售出（is_priority）</span></label>
+            <label class="check"><input type="checkbox" id="optCover"><span>覆盖现有库存（is_cover）</span></label>
+          </div>
+          <span class="hint">固定以 <b>is_repeat: true</b> 提交。</span>
+        </div>
+      </div>
+
+      <div class="submit-row">
+        <button type="button" class="btn btn-primary" id="btnSubmit" disabled>提交添加</button>
+      </div>
+      <div class="result" id="result" hidden></div>
+    </section>
+
+    <!-- 最近提交 -->
+    <section class="card" id="histCard" hidden>
+      <div class="card-head" style="margin-bottom:6px">
+        <h2 style="font-size:13.5px;color:var(--text-2)">最近提交记录</h2>
+        <button type="button" class="link-btn" id="histClear" style="margin-left:auto">清空记录</button>
+      </div>
+      <div id="histList"></div>
+    </section>
+  </main>
+
+  <div class="foot">仅在本机浏览器记录上次选择的卡种与提交记录；不保存任何密钥。<br>后端复用已部署的 Pages Functions（/api/gw），卡密数据直接提交到闲管家。</div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 确认弹窗 -->
+<div class="mask" id="mask" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
+    <h3 id="cfTitle"></h3>
+    <p id="cfText"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="cfCancel">取消</button>
+      <button type="button" class="btn btn-primary" id="cfOk" style="flex:none">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var CFG_KEY = 'xgj:stock:cfg';
+  var LAST_KEY = 'xgj:stock:last';
+  var HIST_KEY = 'xgj:stock:hist';
+  var KIND_PAGE_SIZE = 50;
+  var HIST_MAX = 8;
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function yuanText(v) {
+    var n = parseFloat(v);
+    if (!isFinite(n)) return '-';
+    return '¥' + n.toFixed(2);
+  }
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+  function fmtTime(ts) {
+    var d = new Date(ts);
+    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /* ================= 本地配置 ================= */
+  var CFG = { base: '', token: '' };
+  (function loadCfg() {
+    try {
+      var o = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+      if (o && typeof o === 'object') { CFG.base = String(o.base || ''); CFG.token = String(o.token || ''); }
+    } catch (e) {}
+  })();
+
+  function apiUrl(p) {
+    var b = String(CFG.base || '').replace(/\/+$/, '');
+    return b + p;
+  }
+
+  /* ================= 请求层（只调 /api/gw） ================= */
+  async function api(path, body, opts) {
+    opts = opts || {};
+    var headers = { 'Content-Type': 'application/json' };
+    if (CFG.token) headers['X-Access-Token'] = CFG.token;
+    if (opts.force) headers['X-Force-Refresh'] = 'true';
+    var ctrl = new AbortController();
+    var timedOut = false;
+    var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, opts.timeout || 30000);
+    var resp, text;
+    try {
+      resp = await fetch(apiUrl('/api/gw'), {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({ path: path, body: body || {} }),
+        signal: ctrl.signal,
+        cache: 'no-store'
+      });
+      text = await resp.text();
+    } catch (e) {
+      clearTimeout(timer);
+      var ne = new Error(timedOut ? '请求超时（' + Math.round((opts.timeout || 30000) / 1000) + ' 秒无响应）' : '网络请求失败，无法连接后端');
+      ne.kind = timedOut ? 'timeout' : 'network';
+      throw ne;
+    }
+    clearTimeout(timer);
+    var j = null;
+    try { j = JSON.parse(text); } catch (e) {}
+    if (!j || typeof j !== 'object') {
+      var je = new Error('后端返回了非 JSON 内容（HTTP ' + resp.status + '），请检查后端地址是否正确');
+      je.kind = 'json';
+      throw je;
+    }
+    if (j.code !== 0) {
+      var ae = new Error(j.msg || ('请求失败（code ' + j.code + '）'));
+      ae.kind = 'api';
+      ae.code = j.code;
+      throw ae;
+    }
+    return j.data;
+  }
+
+  async function testPing() {
+    var headers = {};
+    if (CFG.token) headers['X-Access-Token'] = CFG.token;
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 8000);
+    try {
+      var r = await fetch(apiUrl('/ping?t=' + Date.now()), { headers: headers, cache: 'no-store', signal: ctrl.signal });
+      var t = await r.text();
+      clearTimeout(timer);
+      if (r.ok && /ok/i.test(t.slice(0, 20))) return { ok: true };
+      var msg = '';
+      try { msg = JSON.parse(t).msg || ''; } catch (e) {}
+      if (r.status === 401) return { ok: false, msg: msg || '访问口令不正确或未填写' };
+      return { ok: false, msg: 'HTTP ' + r.status + (msg ? ' · ' + msg : '') };
+    } catch (e) {
+      clearTimeout(timer);
+      if (location.protocol === 'file:') return { ok: false, msg: '本地文件打开时无法使用同源后端，请填写已部署的 Pages 地址（如 https://xxx.pages.dev）' };
+      return { ok: false, msg: '无法连接（网络错误或超时）' };
+    }
+  }
+
+  /* ================= 轻量 UI ================= */
+  var toastTimer = null;
+  function toast(msg) {
+    var el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  }
+
+  function setConn(kind, text) {
+    $('conn').className = 'conn' + (kind ? ' ' + kind : '');
+    $('connText').textContent = text;
+  }
+
+  var bannerRetry = null;
+  function showBanner(msg, type, retryFn) {
+    bannerRetry = retryFn || null;
+    var el = $('banner');
+    el.className = 'banner' + (type === 'warn' ? ' warn' : '');
+    el.innerHTML = '<div class="grow">' + esc(msg) + '</div>' +
+      (retryFn ? '<button type="button" data-act="retry">重试</button>' : '') +
+      '<button type="button" data-act="open-cfg">连接设置</button>';
+    el.hidden = false;
+  }
+  function hideBanner() { $('banner').hidden = true; bannerRetry = null; }
+
+  function setResult(kind, html) {
+    var el = $('result');
+    if (!kind) { el.hidden = true; el.innerHTML = ''; return; }
+    el.className = 'result ' + kind;
+    el.innerHTML = html;
+    el.hidden = false;
+  }
+
+  /* 确认弹窗（替代原生 confirm） */
+  var confirmResolve = null;
+  function confirmDialog(o) {
+    return new Promise(function (resolve) {
+      confirmResolve = resolve;
+      $('cfTitle').textContent = o.title || '确认';
+      $('cfText').textContent = o.text || '';
+      var ok = $('cfOk');
+      ok.textContent = o.okText || '确定';
+      ok.className = 'btn ' + (o.danger ? 'btn-danger' : 'btn-primary');
+      $('mask').hidden = false;
+      ok.focus();
+    });
+  }
+  function closeConfirm(val) {
+    $('mask').hidden = true;
+    if (confirmResolve) { var r = confirmResolve; confirmResolve = null; r(val); }
+  }
+
+  /* ================= 状态 ================= */
+  var state = {
+    initialItems: [],   // 首次加载的卡种（用于清空搜索时恢复与本地过滤）
+    kinds: [],          // 当前下拉里的卡种
+    total: 0,
+    optionMap: new Map(),
+    selected: null,
+    costTouched: false,
+    submitting: false,
+    searchSeq: 0,
+    loadSeq: 0
+  };
+
+  function saveLast() {
+    if (!state.selected) { try { localStorage.removeItem(LAST_KEY); } catch (e) {} return; }
+    try { localStorage.setItem(LAST_KEY, JSON.stringify(state.selected)); } catch (e) {}
+  }
+  function restoreLast() {
+    try {
+      var o = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+      if (o && typeof o === 'object' && o.kind_id != null) state.selected = o;
+    } catch (e) {}
+  }
+
+  function mergeKind(a, b) {
+    var out = Object.assign({}, a || {});
+    if (b && typeof b === 'object') {
+      for (var k in b) { if (b[k] !== undefined && b[k] !== null) out[k] = b[k]; }
+    }
+    return out;
+  }
+
+  /* ================= 卡种选择 ================= */
+  function renderKindOptions(items) {
+    var sel = $('kSelect');
+    sel.innerHTML = '';
+    var map = new Map();
+    (items || []).forEach(function (k) {
+      if (k && k.kind_id != null) map.set(String(k.kind_id), k);
+    });
+    if (state.selected && state.selected.kind_id != null && !map.has(String(state.selected.kind_id))) {
+      map.set(String(state.selected.kind_id), state.selected);
+    }
+    state.optionMap = map;
+
+    var ph = document.createElement('option');
+    ph.value = '';
+    ph.textContent = '请选择卡种…';
+    sel.appendChild(ph);
+
+    map.forEach(function (k, id) {
+      var o = document.createElement('option');
+      o.value = id;
+      o.textContent = (k.kind_name || '未命名卡种') + '（库存 ' + (k.stock != null ? k.stock : '-') + '）';
+      sel.appendChild(o);
+    });
+
+    if (state.selected && map.has(String(state.selected.kind_id))) sel.value = String(state.selected.kind_id);
+    else sel.value = '';
+  }
+
+  function setKindNote(keyword) {
+    var loaded = state.initialItems.length;
+    var text = '共 ' + (state.total || loaded) + ' 个卡种';
+    if (keyword) {
+      text = '搜索“' + keyword + '”命中 ' + state.kinds.length + ' 个';
+    } else if (state.total > loaded && loaded > 0) {
+      text = '共 ' + state.total + ' 个 · 已加载前 ' + loaded + ' 个，可搜索全部';
+    }
+    $('kindNote').textContent = text;
+  }
+
+  function renderSelected() {
+    var k = state.selected;
+    $('selEmpty').hidden = !!k;
+    $('selCard').hidden = !k;
+    if (!k) return;
+    $('selName').textContent = k.kind_name || '未命名卡种';
+    $('selId').textContent = 'ID ' + k.kind_id;
+    $('selType').textContent = k.kind_type === 2 ? '图片卡种' : (k.kind_type === 1 ? '唯一卡种' : '');
+    var stock = k.stock;
+    var stockEl = $('selStock');
+    stockEl.textContent = stock != null ? stock : '-';
+    stockEl.className = (Number(stock) <= 0) ? 'zero' : '';
+    $('selSold').textContent = k.sold != null ? k.sold : '-';
+    $('selCost').textContent = yuanText(k.cost);
+  }
+
+  function resetCostFor(k) {
+    var c = parseFloat(k && k.cost);
+    var v = (isFinite(c) && c > 0) ? c : 1;
+    $('cost').value = v.toFixed(2);
+    state.costTouched = false;
+    updateCostFen();
+  }
+
+  function updateCostFen() {
+    var v = parseFloat($('cost').value);
+    var fen = (isFinite(v) && v >= 0) ? Math.round(v * 100) : 0;
+    $('costFen').textContent = String(fen);
+  }
+
+  function selectKind(k) {
+    if (!k) {
+      state.selected = null;
+      saveLast(); renderSelected(); syncSubmit();
+      return;
+    }
+    state.selected = Object.assign({}, k);
+    resetCostFor(k);
+    saveLast(); renderSelected(); syncSubmit();
+  }
+
+  /* 强制/后台回源刷新所选卡种的最新库存 */
+  async function refreshSelectedInfo(force) {
+    var sel = state.selected;
+    if (!sel || sel.kind_id == null) return;
+    var id = String(sel.kind_id);
+    try {
+      var d = await api('/api/open/kami/kind/info', { kind_id: Number(sel.kind_id) }, { force: !!force });
+      if (!d || !state.selected || String(state.selected.kind_id) !== id) return;
+      state.selected = mergeKind(state.selected, d);
+      saveLast();
+      renderSelected();
+      // 同步更新下拉里该卡种的库存文字
+      if (state.optionMap && state.optionMap.get(id)) {
+        var optObj = state.optionMap.get(id);
+        optObj.stock = state.selected.stock;
+        var opts = $('kSelect').querySelectorAll('option');
+        for (var i = 0; i < opts.length; i++) {
+          if (opts[i].value === id) {
+            opts[i].textContent = (state.selected.kind_name || '未命名卡种') + '（库存 ' + (state.selected.stock != null ? state.selected.stock : '-') + '）';
+            break;
+          }
+        }
+      }
+    } catch (e) {
+      if (force) setResult('err', '提交已成功，但刷新卡种库存失败：' + esc(e.message) + '（可点「刷新」重试）');
+    }
+  }
+
+  /* ================= 卡种加载与搜索 ================= */
+  async function loadKinds() {
+    var seq = ++state.loadSeq;
+    var keyword = $('kSearch').value.trim();
+    setConn('busy', '加载卡种…');
+    $('btnReload').textContent = '刷新中…';
+    try {
+      var data = await api('/api/open/kami/kind/list', { page_no: 1, page_size: KIND_PAGE_SIZE });
+      if (seq !== state.loadSeq) return;
+      var list = (data && Array.isArray(data.list)) ? data.list : [];
+      state.initialItems = list;
+      state.total = (data && typeof data.count === 'number') ? data.count : list.length;
+      if (state.selected) {
+        var hit = null;
+        for (var i = 0; i < list.length; i++) { if (String(list[i].kind_id) === String(state.selected.kind_id)) { hit = list[i]; break; } }
+        if (hit) { state.selected = mergeKind(state.selected, hit); saveLast(); }
+      }
+      if (keyword) {
+        // 若用户在加载期间已输入搜索词，交给搜索逻辑处理
+        await serverSearchKinds(keyword);
+      } else {
+        state.kinds = list.slice();
+        renderKindOptions(state.kinds);
+      }
+      renderSelected();
+      if (!keyword) setKindNote();
+      setConn('ok', '已连接');
+      hideBanner();
+      $('btnReload').textContent = '刷新';
+      syncSubmit();
+      // 上次选的卡种不在前 50 个里：单独拉一次详情补最新库存
+      if (state.selected && !state.initialItems.some(function (k) { return String(k.kind_id) === String(state.selected.kind_id); })) {
+        refreshSelectedInfo(false);
+      }
+    } catch (e) {
+      if (seq !== state.loadSeq) return;
+      $('btnReload').textContent = '刷新';
+      setConn('err', '未连接');
+      renderKindOptions(state.kinds);
+      var extra = (e.code === 401) ? '（请点右上角设置填写访问口令）' : '';
+      showBanner('加载卡种失败：' + e.message + extra, 'err', loadKinds);
+    }
+  }
+
+  var searchTimer = null;
+  async function serverSearchKinds(keyword) {
+    var seq = ++state.searchSeq;
+    try {
+      var data = await api('/api/open/kami/kind/list', { page_no: 1, page_size: KIND_PAGE_SIZE, kind_name: keyword });
+      if (seq !== state.searchSeq) return;
+      var list = (data && Array.isArray(data.list)) ? data.list : [];
+      if (list.length) {
+        state.kinds = list;
+        renderKindOptions(state.kinds);
+      } else if (!state.kinds.length) {
+        renderKindOptions([]);
+      }
+      setKindNote(keyword);
+      setConn('ok', '已连接');
+    } catch (e) {
+      if (seq !== state.searchSeq) return;
+      if (e.code === 401) { setConn('err', '未连接'); showBanner('搜索失败：' + e.message + '（请点右上角设置填写访问口令）', 'err', function () { serverSearchKinds(keyword); }); }
+      // 其他搜索错误：保留本地已过滤结果
+    }
+  }
+
+  $('kSearch').addEventListener('input', function () {
+    var kw = this.value.trim();
+    clearTimeout(searchTimer);
+    if (!kw) {
+      state.searchSeq++;
+      state.kinds = state.initialItems.slice();
+      renderKindOptions(state.kinds);
+      setKindNote();
+      return;
+    }
+    // 先在已加载的 50 个里即时过滤
+    var low = kw.toLowerCase();
+    var local = state.initialItems.filter(function (k) {
+      return String(k.kind_name || '').toLowerCase().indexOf(low) !== -1 || String(k.kind_id).indexOf(kw) !== -1;
+    });
+    if (local.length) { state.kinds = local; renderKindOptions(local); }
+    setKindNote(kw);
+    searchTimer = setTimeout(function () { serverSearchKinds(kw); }, 350);
+  });
+
+  $('kSelect').addEventListener('change', function () {
+    var id = this.value;
+    if (!id) { selectKind(null); return; }
+    var k = state.optionMap.get(String(id));
+    if (k) selectKind(k);
+  });
+
+  $('btnReload').addEventListener('click', function () {
+    loadKinds().finally(function () { $('btnReload').textContent = '刷新'; });
+  });
+
+  /* ================= 卡密解析与计数 ================= */
+  function parseCards() {
+    var raw = $('cards').value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var seen = new Set();
+    var uniq = [];
+    for (var i = 0; i < raw.length; i++) {
+      if (!seen.has(raw[i])) { seen.add(raw[i]); uniq.push(raw[i]); }
+    }
+    return { raw: raw, uniq: uniq, dup: raw.length - uniq.length };
+  }
+
+  function updateLineInfo() {
+    var p = parseCards();
+    var el = $('lineInfo');
+    if (!p.raw.length) {
+      el.textContent = '0 条';
+      el.className = 'line-info';
+    } else if (p.dup > 0) {
+      el.textContent = p.uniq.length + ' 条（重复 ' + p.dup + ' 条已合并）';
+      el.className = 'line-info warn';
+    } else {
+      el.textContent = p.uniq.length + ' 条';
+      el.className = 'line-info';
+    }
+    syncSubmit();
+  }
+
+  function costValid() {
+    var s = $('cost').value.trim();
+    var v = parseFloat(s);
+    return s !== '' && isFinite(v) && v >= 0;
+  }
+
+  function syncSubmit() {
+    var btn = $('btnSubmit');
+    if (state.submitting) { btn.disabled = true; return; }
+    var p = parseCards();
+    var ready = !!(state.selected && p.uniq.length > 0 && costValid());
+    btn.disabled = !ready;
+    btn.textContent = p.uniq.length > 0 ? ('提交添加（' + p.uniq.length + ' 条）') : '提交添加';
+  }
+
+  $('cards').addEventListener('input', updateLineInfo);
+  $('btnClearCards').addEventListener('click', function () {
+    $('cards').value = '';
+    updateLineInfo();
+    $('cards').focus();
+  });
+  $('cost').addEventListener('input', function () { state.costTouched = true; updateCostFen(); syncSubmit(); });
+
+  /* ================= 提交 ================= */
+  async function doSubmit() {
+    if (state.submitting) return;
+    var p = parseCards();
+    if (!state.selected) { toast('请先选择卡种'); $('kSelect').focus(); return; }
+    if (!p.uniq.length) { toast('请粘贴卡密，每行一条'); $('cards').focus(); return; }
+    if (!costValid()) { toast('请填写正确的每张成本（元）'); $('cost').focus(); return; }
+    var kindName = state.selected.kind_name || ('ID ' + state.selected.kind_id);
+    var cv = parseFloat($('cost').value.trim());
+    var fen = Math.round(cv * 100);
+    var isCover = $('optCover').checked;
+    var isPriority = $('optPriority').checked;
+
+    if (p.uniq.length > 500) {
+      var okBig = await confirmDialog({
+        title: '批量提交确认',
+        text: '本次将一次提交 ' + p.uniq.length + ' 条卡密到「' + kindName + '」' + (p.dup ? '（另有 ' + p.dup + ' 条重复已合并）' : '') + '。数量较大时接口响应会变慢，确定继续？',
+        okText: '继续提交（' + p.uniq.length + ' 条）'
+      });
+      if (!okBig) return;
+    }
+    if (isCover) {
+      var okCover = await confirmDialog({
+        title: '覆盖现有库存？',
+        text: '你勾选了「覆盖现有库存」（is_cover: true），可能会覆盖「' + kindName + '」已有的卡密记录。确定继续提交这 ' + p.uniq.length + ' 条？',
+        okText: '确认覆盖并提交',
+        danger: true
+      });
+      if (!okCover) return;
+    }
+
+    state.submitting = true;
+    state.costTouched = true;
+    setResult('');
+    var btn = $('btnSubmit');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span><span id="btnSubmitText">提交中…</span>';
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var timer = setInterval(function () {
+      var el = $('btnSubmitText');
+      if (el) {
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        el.textContent = '提交中 ' + ((now - t0) / 1000).toFixed(1) + 's';
+      }
+    }, 200);
+
+    var payload = {
+      kind_id: Number(state.selected.kind_id),
+      cost: fen,
+      is_cover: isCover,
+      is_repeat: true,
+      is_priority: isPriority,
+      cards: p.uniq.map(function (l) { return { card_no: '', card_pwd: l }; })
+    };
+
+    try {
+      await api('/api/open/kami/storage/create', payload, { timeout: 60000 });
+      clearInterval(timer);
+      var ms = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
+      state.submitting = false;
+      // 成功后清空输入，避免误重复提交
+      $('cards').value = '';
+      updateLineInfo();
+      setResult('ok', '已成功添加 <b>' + p.uniq.length + '</b> 条卡密到「' + esc(kindName) + '」' +
+        (p.dup ? '（重复 ' + p.dup + ' 条已合并）' : '') +
+        ' · 成本 ' + yuanText(cv) + '/张 · 耗时 ' + (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms'));
+      pushHist({ at: Date.now(), kind_id: state.selected.kind_id, kind_name: kindName, count: p.uniq.length, cost: cv });
+      toast('添加成功：' + p.uniq.length + ' 条');
+      await refreshSelectedInfo(true);
+    } catch (e) {
+      clearInterval(timer);
+      state.submitting = false;
+      var hint = e.code === 401 ? '（请点右上角设置填写访问口令）' : '';
+      setResult('err', '添加失败：' + esc(e.message) + hint + '<br>输入框中的 ' + p.uniq.length + ' 条卡密已保留，修正后可直接重试。');
+      if (e.code === 401) setConn('err', '未连接');
+    }
+    syncSubmit();
+  }
+  $('btnSubmit').addEventListener('click', doSubmit);
+
+  /* ================= 最近提交记录 ================= */
+  function loadHist() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function pushHist(item) {
+    var arr = loadHist();
+    arr.unshift(item);
+    if (arr.length > HIST_MAX) arr.length = HIST_MAX;
+    try { localStorage.setItem(HIST_KEY, JSON.stringify(arr)); } catch (e) {}
+    renderHist();
+  }
+  function renderHist() {
+    var arr = loadHist();
+    var card = $('histCard');
+    card.hidden = !arr.length;
+    if (!arr.length) return;
+    $('histList').innerHTML = arr.map(function (h) {
+      return '<div class="hist-row">' +
+        '<span class="hist-time">' + esc(fmtTime(h.at)) + '</span>' +
+        '<span class="hist-name" title="' + esc(h.kind_name) + '">' + esc(h.kind_name || ('ID ' + h.kind_id)) + '</span>' +
+        '<span class="hist-num">+' + esc(h.count) + ' 条</span>' +
+        '<span class="hist-cost">' + esc(yuanText(h.cost)) + '/张</span>' +
+      '</div>';
+    }).join('');
+  }
+  $('histClear').addEventListener('click', function () {
+    try { localStorage.removeItem(HIST_KEY); } catch (e) {}
+    renderHist();
+    toast('已清空提交记录');
+  });
+
+  /* ================= 横幅事件 ================= */
+  $('banner').addEventListener('click', function (e) {
+    var btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'open-cfg') openCfg();
+    else if (btn.dataset.act === 'retry' && bannerRetry) bannerRetry();
+  });
+
+  /* ================= 连接设置 ================= */
+  function openCfg() {
+    $('cfgPanel').hidden = false;
+    $('cfgBase').value = CFG.base;
+    $('cfgToken').value = CFG.token;
+    $('cfgResult').textContent = '';
+    $('cfgResult').className = 'cfg-result';
+    $('cfgBase').focus();
+  }
+  $('btnCfg').addEventListener('click', function () {
+    if ($('cfgPanel').hidden) openCfg(); else $('cfgPanel').hidden = true;
+  });
+  $('cfgCancel').addEventListener('click', function () { $('cfgPanel').hidden = true; });
+
+  $('cfgSave').addEventListener('click', async function () {
+    var res = $('cfgResult');
+    var base = $('cfgBase').value.trim().replace(/\/+$/, '');
+    if (base && !/^https?:\/\//i.test(base)) {
+      res.className = 'cfg-result err';
+      res.textContent = '后端地址需以 http:// 或 https:// 开头，或留空使用当前站点';
+      return;
+    }
+    CFG.base = base;
+    CFG.token = $('cfgToken').value.trim();
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {}
+    res.className = 'cfg-result';
+    res.textContent = '正在测试连接…';
+    var r = await testPing();
+    if (r.ok) {
+      res.className = 'cfg-result ok';
+      res.textContent = '连接成功，正在重新加载卡种…';
+      setTimeout(function () { $('cfgPanel').hidden = true; }, 450);
+      loadKinds();
+    } else {
+      res.className = 'cfg-result err';
+      res.textContent = '连接失败：' + r.msg;
+      setConn('err', '未连接');
+    }
+  });
+
+  /* ================= 确认弹窗事件 ================= */
+  $('cfOk').addEventListener('click', function () { closeConfirm(true); });
+  $('cfCancel').addEventListener('click', function () { closeConfirm(false); });
+  $('mask').addEventListener('click', function (e) { if (e.target === this) closeConfirm(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('mask').hidden) closeConfirm(false);
+  });
+
+  /* ================= 启动 ================= */
+  restoreLast();
+  renderSelected();
+  if (state.selected) resetCostFor(state.selected);
+  updateCostFen();
+  updateLineInfo();
+  renderHist();
+  loadKinds();
+})();
+</script>
+</body>
+</html>
