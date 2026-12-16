@@ -6,6 +6,13 @@
 - **后端**：`functions/` 下的 Cloudflare Pages Functions（`/api/gw` 与 `/ping`），负责用服务端环境变量里的 **AppKey / AppSecret** 本地加签、调用闲管家接口、做边缘缓存。
 - **密钥**：只存在 Cloudflare Pages 的环境变量 / Secret 里，**不会出现在 GitHub 仓库和前端代码中**。
 
+## 在线地址
+
+- 主工作台：https://ooxianyu.pages.dev/
+- 快速加库存：https://ooxianyu.pages.dev/stock.html
+
+（项目在 Cloudflare Pages 的 `ooxianyu` 项目下，连接 GitHub 仓库 `caizhuangwei299/-` 的 `main` 分支，推送后自动构建部署。）
+
 ---
 
 ## 目录结构
