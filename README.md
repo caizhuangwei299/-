@@ -1,0 +1,179 @@
+# 闲管家工作台（Cloudflare Pages 版）
+
+把闲管家开放平台的日常操作（商品、订单、售后、卡密）做成一个纯静态工作台，部署在 **Cloudflare Pages** 上：
+
+- **前端**：`public/` 下的纯静态 HTML / CSS / 原生 JS，无构建步骤、无第三方依赖。
+- **后端**：`functions/` 下的 Cloudflare Pages Functions（`/api/gw` 与 `/ping`），负责用服务端环境变量里的 **AppKey / AppSecret** 本地加签、调用闲管家接口、做边缘缓存。
+- **密钥**：只存在 Cloudflare Pages 的环境变量 / Secret 里，**不会出现在 GitHub 仓库和前端代码中**。
+
+---
+
+## 目录结构
+
+```
+.
+├── public/                    # 静态前端（Pages 的输出目录）
+│   ├── index.html
+│   ├── _headers               # 静态资源响应头
+│   └── assets/
+│       ├── css/app.css
+│       └── js/
+│           ├── util.js        # 工具函数 / 本地缓存 / 图标
+│           ├── md5.js         # 前端 MD5（仅「直连」模式本地签名用）
+│           ├── api.js         # 配置 + 请求层（并发排队/超时/重试/直连或中转）
+│           ├── ui.js          # Toast / Modal / 分页 / 骨架屏
+│           ├── page-products.js
+│           ├── page-orders.js
+│           ├── page-refunds.js
+│           ├── page-kami.js
+│           ├── page-diag.js   # 网络诊断 / 测速
+│           └── app.js         # 路由 / 设置弹窗
+├── functions/                 # Pages Functions（后端）
+│   ├── _lib/core.js           # MD5 签名、稳定序列化、缓存、鉴权、Path 校验
+│   ├── api/gw.js              # POST /api/gw  → 代理闲管家接口
+│   └── ping.js                # GET  /ping     → 健康检查（ok）
+├── wrangler.toml              # Pages 项目配置（输出目录 public）
+├── package.json               # 仅含 wrangler 开发依赖（本地联调用，部署可不装）
+├── .dev.vars.example          # 本地环境变量模板（复制为 .dev.vars）
+├── .gitignore                 # 忽略 node_modules / .dev.vars / .wrangler 等
+└── README.md
+```
+
+---
+
+## 一、部署到 Cloudflare Pages（推荐：连 GitHub 自动部署）
+
+### 1. 把代码推到 GitHub
+
+```bash
+cd xian-guan-jia-admin
+git init
+git add .
+git commit -m "feat: 闲管家工作台（CF Pages 前端 + Functions 后端）"
+git branch -M main
+git remote add origin https://github.com/<你的用户名>/<仓库名>.git
+git push -u origin main
+```
+
+> `.gitignore` 已排除 `.dev.vars`、`node_modules/`、`.wrangler/`，不会把密钥推上去。
+> 推送前可执行 `git status` 确认列表里**没有** `.dev.vars`。
+
+### 2. 在 Cloudflare 创建 Pages 项目
+
+1. 登录 [Cloudflare Dashboard](https://dash.cloudflare.com/) → 左侧 **Workers & Pages** → **Create** → **Pages** → **Connect to Git**。
+2. 授权并选择你的仓库。
+3. 构建设置：
+   - **Framework preset**：`None`
+   - **Build command**：留空
+   - **Build output directory**：`public`
+4. 点 **Save and Deploy**，等几十秒即可拿到 `https://<项目名>.pages.dev`。
+
+> `functions/` 目录会被 Pages 自动识别为 Pages Functions，无需额外配置；`/api/gw`、`/ping` 自动生效，其余路径走 `public/` 静态资源。
+
+### 3. 配置环境变量 / 密钥（关键）
+
+项目页 → **Settings** → **Variables and Secrets** → **Add**（Production 和 Preview 可按需都配）：
+
+| 变量名 | 必填 | 类型 | 说明 |
+| --- | --- | --- | --- |
+| `APP_KEY` | ✅ | Text | 闲管家开放平台 AppKey（如 `1769508506092933`） |
+| `APP_SECRET` | ✅ | **Secret（加密）** | 闲管家开放平台 AppSecret |
+| `ACCESS_TOKEN` | 推荐 | **Secret（加密）** | 访问口令，防止别人拿你的 Pages 域名白嫖接口额度。设置后打开工作台 → 右上角头像 → 系统设置 → 填写相同的「访问口令」 |
+| `CACHE_TTL_SECONDS` | 可选 | Text | 只读接口边缘缓存秒数，默认 `300`；`0` 关闭缓存 |
+| `API_BASE` | 可选 | Text | 闲管家接口地址，默认 `https://open.goofish.pro` |
+
+配置完成后到 **Deployments** 里对最新部署点 **Retry deployment**（环境变量变更需要重新部署才生效）。
+
+也可以用命令行设置 Secret：
+
+```bash
+npx wrangler pages secret put APP_KEY --project-name <项目名>
+npx wrangler pages secret put APP_SECRET --project-name <项目名>
+npx wrangler pages secret put ACCESS_TOKEN --project-name <项目名>
+```
+
+### 4. 打开使用
+
+访问 `https://<项目名>.pages.dev`：
+
+- 默认就是「经 Cloudflare Pages 中转」通道，前端自动请求**同源** `/api/gw`，**无需填写任何地址或密钥**。
+- 如设置了 `ACCESS_TOKEN`，首次打开任意页面会提示「访问口令不正确或未填写」：点右上角头像 → 系统设置 → 填「访问口令」→ 保存即可。
+- 店铺名称 `user_name` 在系统设置里按需修改（默认「叶刘军」）。
+
+### 5. 自定义域名（可选）
+
+Pages 项目 → **Custom domains** → **Set up a custom domain**，按提示把域名 CNAME 到 `<项目名>.pages.dev`。之后用自定义域名访问即可，`/api/gw` 仍然同源。
+
+---
+
+## 二、本地开发 / 联调
+
+需要 Node.js 18+。
+
+```bash
+npm install
+# 复制模板并填入真实 AppKey / AppSecret（.dev.vars 不会被提交）
+cp .dev.vars.example .dev.vars
+npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
+```
+
+- 打开 `http://127.0.0.1:8788`，走的是真实的 Pages Functions + 本地 `.dev.vars`。
+- 也可以不装依赖，直接运行 `npx wrangler pages dev`。
+- 本地调试完建议把 `.dev.vars` 里密钥清掉或删除（反正已被 git 忽略）。
+
+> 直接双击 `public/index.html`（`file://`）也能用，但此时没有同源后端：
+> - 要么在系统设置里把「中转地址」填成已部署的 Pages 地址（如 `https://<项目名>.pages.dev`）；
+> - 要么切到「浏览器直连」通道，并在设置里填写 AppKey / AppSecret（只建议本机自用，别把填了密钥的浏览器配置截图外传）。
+
+---
+
+## 三、后端接口说明
+
+### `POST /api/gw`
+
+请求头：`Content-Type: application/json`；可选 `X-Force-Refresh: true`（绕过边缘缓存回源）、`X-Access-Token: <ACCESS_TOKEN>`。
+
+```json
+{ "path": "/api/open/product/list", "body": { "page": 1, "page_size": 10 } }
+```
+
+响应：闲管家原始 JSON（`code: 0` 表示成功）。响应头 `X-Proxy-Cache` 取值：`HIT`（命中缓存）、`MISS`（回源并已缓存）、`REFRESH`（强制回源）、`BYPASS`（写接口不缓存）、`OFF`（缓存关闭）。
+
+### `GET /ping`
+
+健康检查 / 测速，返回纯文本 `ok`；若配置了 `ACCESS_TOKEN` 则需带 `X-Access-Token` 请求头，否则返回 401 JSON。
+
+### 后端做了什么
+
+1. **签名**：`sign = md5(AppKey + "," + md5(stableStringify(body)) + "," + timestamp + "," + AppSecret)`，请求 `https://open.goofish.pro{path}?appid=...&timestamp=...&sign=...`，POST JSON body。
+2. **只读接口边缘缓存**（Cloudflare Cache API，默认 300 秒）：`product/list`、`product/detail`、`order/list`、`trade/refund/list`、`kami/kind/list`。写接口成功后自动清除商品列表与该 `product_id` 详情缓存。
+3. **写接口不缓存**（`product/edit`、`product/publish`、`product/downShelf`），响应带 `Cache-Control: no-store`。
+4. **安全**：只允许 `/api/open/...` 形式的路径（拒绝 `..`、`//`、带 query 的路径、外部 URL），避免被当成任意代理；请求体上限 1MB；上游 25 秒超时；可选 `ACCESS_TOKEN` 访问口令（常量时间比较）。
+5. 所有响应带 `Access-Control-Allow-Origin: *`，方便你从本地 `file://` 或其他域名调用。
+
+---
+
+## 四、前端功能与优化点
+
+| 页面 | 说明 |
+| --- | --- |
+| 商品管理 | 状态筛选、本页搜索、置顶、缩略图懒加载（每个商品按需请求 1 次详情，并发 2）、规格面板就地改价/改库存、抽屉编辑商品（含多规格、图片、上下架）、上下架确认 |
+| 订单管理 | 状态下拉筛选、订单号精确查询、本页关键词筛选、行内展开明细 |
+| 售后管理 | 状态/类型筛选；同意退款（含退货地址表单并记忆）、拒绝（先拉拒绝原因列表）、售后详情 |
+| 卡密管理 | 卡种 / 分类两个标签页；卡种编辑、删除、查看；批量导入卡密（每行一条，成本元→分，>500 条二次确认）；分类新建/编辑/删除 |
+| 网络诊断 | 一键测速（3 次连通性 + 5 个只读业务接口）、KPI、瓶颈判定、实时请求日志 |
+
+请求层特性：并发上限 6、超时中断、只读请求失败自动重试 1 次、同请求去重、本地 `sessionStorage` 缓存（默认 5 分钟，过期先显示旧数据再后台同步）、请求日志环形缓冲。
+
+> 相对旧版的修正：旧卡密页把接口返回的「元」当成「分」再除以 100，新版已改正（成本/价格按元处理，提交时再转分）；售后页不再每次强制回源；用非阻塞 Toast 替代 `alert/confirm`。
+
+---
+
+## 五、常见问题
+
+- **页面报「服务端未配置 APP_KEY / APP_SECRET 环境变量」**：环境变量没配或配完没重新部署 → 补配后 Retry deployment。
+- **提示「访问口令不正确或未填写」**：服务端设了 `ACCESS_TOKEN`，去右上角头像 → 系统设置 → 填相同口令并保存。
+- **改完环境变量不生效**：到 Deployments 里 Retry 最新部署。
+- **想清掉浏览器本地缓存**：系统设置 → 「清空本地缓存」。
+- **免费额度**：Pages 静态请求免费不限量；Functions 免费版每天 10 万次调用，个人自用足够。
+- **安全提醒**：`APP_SECRET` 只放在 Cloudflare 环境变量（建议 Secret 类型）。不要把它写进前端或提交到 Git；`ACCESS_TOKEN` 建议设置，避免别人用你的域名消耗接口额度。

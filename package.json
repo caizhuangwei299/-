@@ -1,0 +1,14 @@
+{
+  "name": "xian-guan-jia-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "闲管家工作台：Cloudflare Pages 静态前端 + Pages Functions 代理（AppKey/AppSecret 存服务端环境变量）",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "type": "module"
+}

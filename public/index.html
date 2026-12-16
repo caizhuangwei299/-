@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#0e1a2b">
+  <title>闲管家 · 工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5a1f'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E闲%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar" aria-label="主导航">
+    <div class="brand">
+      <div class="brand-logo">闲</div>
+      <div class="brand-text">
+        <b>闲管家</b>
+        <span>WORKBENCH · 工作台</span>
+      </div>
+    </div>
+    <nav class="nav" id="sideNav">
+      <div class="nav-label-group">经营管理</div>
+      <a class="nav-item" href="#/products" data-route="products"><span class="nav-ico" data-ico="box2"></span><span>商品管理</span></a>
+      <a class="nav-item" href="#/orders" data-route="orders"><span class="nav-ico" data-ico="receipt"></span><span>订单管理</span></a>
+      <a class="nav-item" href="#/refunds" data-route="refunds"><span class="nav-ico" data-ico="refund"></span><span>售后管理</span></a>
+      <a class="nav-item" href="#/kami" data-route="kami"><span class="nav-ico" data-ico="ticket"></span><span>卡密管理</span></a>
+      <div class="nav-label-group">工具</div>
+      <a class="nav-item" href="#/diag" data-route="diag"><span class="nav-ico" data-ico="activity"></span><span>网络诊断</span></a>
+      <button class="nav-item" type="button" id="sideSettings" style="width:100%;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;"><span class="nav-ico" data-ico="settings"></span><span>系统设置</span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="sidebar-tip">静态页面 + Cloudflare Pages Functions 中转：AppKey / AppSecret 只保存在服务端环境变量中，前端不含密钥。</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 id="pageTitle">闲管家工作台</h1>
+        <p id="pageSubtitle">正在启动…</p>
+      </div>
+      <div class="topbar-right">
+        <button type="button" class="pill-latency" id="latencyPill" title="最近一次接口耗时，点击查看网络诊断">
+          <span class="dot idle" id="latencyDot"></span>
+          <span class="pill-label">最近接口&nbsp;</span>
+          <span id="latencyText">—</span>
+        </button>
+        <button type="button" class="btn btn-ghost" id="globalRefresh" title="刷新当前页面数据（绕过缓存重新请求）">
+          <span data-ico="refresh"></span><span>刷新</span>
+        </button>
+        <button type="button" class="store-chip" id="storeChip" title="当前店铺 / 系统设置">
+          <span class="avatar" id="storeAvatar">店</span>
+          <span class="store-name" id="storeName">—</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="view" id="view">
+      <div class="boot-loading"><span class="spinner"></span><span>正在启动工作台…</span></div>
+    </main>
+  </div>
+
+  <nav class="tabbar" aria-label="底部导航">
+    <a class="tab-item" href="#/products" data-route="products"><span class="tab-ico" data-ico="box2"></span><span>商品</span></a>
+    <a class="tab-item" href="#/orders" data-route="orders"><span class="tab-ico" data-ico="receipt"></span><span>订单</span></a>
+    <a class="tab-item" href="#/refunds" data-route="refunds"><span class="tab-ico" data-ico="refund"></span><span>售后</span></a>
+    <a class="tab-item" href="#/kami" data-route="kami"><span class="tab-ico" data-ico="ticket"></span><span>卡密</span></a>
+    <a class="tab-item" href="#/diag" data-route="diag"><span class="tab-ico" data-ico="activity"></span><span>诊断</span></a>
+  </nav>
+</div>
+
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+<noscript>
+  <div style="padding:40px;text-align:center;font-family:sans-serif;">本工作台需要启用 JavaScript 才能运行。</div>
+</noscript>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/md5.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/page-products.js"></script>
+<script src="assets/js/page-orders.js"></script>
+<script src="assets/js/page-refunds.js"></script>
+<script src="assets/js/page-kami.js"></script>
+<script src="assets/js/page-diag.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

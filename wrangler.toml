@@ -1,0 +1,13 @@
+name = "xian-guan-jia-admin"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "public"
+
+# 说明：
+# - 本项目是 Cloudflare Pages 项目：静态资源在 public/，/api/gw 与 /ping 由 functions/ 里的 Pages Functions 处理。
+# - 密钥不要写在这里！请在 Cloudflare Pages 项目 → Settings → Variables and Secrets 里配置：
+#     APP_KEY        （必填，闲管家开放平台 AppKey）
+#     APP_SECRET     （必填，闲管家开放平台 AppSecret，建议设为 Secret/加密）
+#     ACCESS_TOKEN   （可选，访问口令；设置后前端系统设置里也要填相同口令）
+#     CACHE_TTL_SECONDS（可选，只读接口边缘缓存秒数，默认 300）
+#     API_BASE       （可选，默认 https://open.goofish.pro）
+# - 本地开发：复制 .dev.vars.example 为 .dev.vars 并填入真实值（.dev.vars 已被 .gitignore 忽略）。
