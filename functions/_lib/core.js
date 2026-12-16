@@ -5,23 +5,44 @@
    - 访问口令校验（可选，env.ACCESS_TOKEN）
    ========================================================= */
 
-/* 允许缓存的只读接口 */
+/* 允许缓存的只读接口（写操作会按分组自增「缓存代」使其失效，见 WRITE_AFFECTS） */
 const READ_ONLY_PATHS = [
   '/api/open/product/list',
   '/api/open/product/detail',
   '/api/open/order/list',
   '/api/open/trade/refund/list',
-  '/api/open/kami/kind/list'
+  '/api/open/trade/refund/detail',
+  '/api/open/trade/refund/refused/reason',
+  '/api/open/kami/kind/list',
+  '/api/open/kami/kind/info',
+  '/api/open/kami/category/list'
 ];
 
 /* 写操作路径：成功后清除相关缓存，且响应不缓存 */
 const WRITE_PATHS = [
   '/api/open/product/edit',
   '/api/open/product/publish',
-  '/api/open/product/downShelf'
+  '/api/open/product/downShelf',
+  '/api/open/trade/refund/operate/agree',
+  '/api/open/trade/refund/operate/refused',
+  '/api/open/kami/storage/create',
+  '/api/open/kami/kind/edit',
+  '/api/open/kami/kind/delete',
+  '/api/open/kami/category/create',
+  '/api/open/kami/category/edit',
+  '/api/open/kami/category/delete'
 ];
 
-const PRODUCT_LIST_DEFAULT_BODY = { page: 1, page_size: 10 };
+/* 路径分组：/api/open/<product|order|trade|kami>/... → 缓存分组 */
+const GROUP_BY_SEGMENT = { product: 'product', order: 'order', trade: 'refund', kami: 'kami' };
+/* 某分组发生写操作后，需要失效哪些分组的缓存（退款会改变订单状态，故同时失效 order） */
+const WRITE_AFFECTS = {
+  product: ['product'],
+  refund: ['refund', 'order'],
+  kami: ['kami'],
+  order: ['order']
+};
+
 const DEFAULT_TTL_SECONDS = 300;
 const MAX_BODY_BYTES = 1024 * 1024;      // 1MB，足够卡密批量入库
 const UPSTREAM_TIMEOUT_MS = 25000;
@@ -30,6 +51,7 @@ export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Force-Refresh, X-Access-Token',
+  'Access-Control-Expose-Headers': 'X-Proxy-Cache, X-Proxy-Age',
   'Access-Control-Max-Age': '86400'
 };
 
@@ -146,8 +168,35 @@ export function cacheTtl(env) {
   return (isFinite(n) && n >= 0) ? n : DEFAULT_TTL_SECONDS;
 }
 
-function cacheKeyOf(path, body) {
-  return new Request('https://cache.internal' + path + '?bodyMd5=' + md5(stableStringify(body || {})), { method: 'GET' });
+function groupOf(path) {
+  const m = /^\/api\/open\/([A-Za-z0-9_]+)\//.exec(path);
+  return (m && GROUP_BY_SEGMENT[m[1]]) || 'other';
+}
+
+function genKeyOf(group) {
+  return new Request('https://cache.internal/__gen/' + group, { method: 'GET' });
+}
+
+/* 读取某分组当前的「缓存代」（没有则视为 0） */
+async function readGen(cache, group) {
+  try {
+    const r = await cache.match(genKeyOf(group));
+    if (!r) return '0';
+    const t = await r.text();
+    return t || '0';
+  } catch (e) { return '0'; }
+}
+
+/* 写操作成功后自增分组「缓存代」：旧代的数据键立即不再命中，全部相关分页/筛选/详情缓存一起失效 */
+async function bumpGen(cache, group) {
+  const next = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  await cache.put(genKeyOf(group), new Response(next, {
+    headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=86400' }
+  }));
+}
+
+function dataKeyOf(path, bodyMd5, gen) {
+  return new Request('https://cache.internal' + path + '?bodyMd5=' + bodyMd5 + '&g=' + encodeURIComponent(gen), { method: 'GET' });
 }
 
 function runInBackground(ctx, promise) {
@@ -174,20 +223,26 @@ export async function handleApiCall(path, rawBody, env, ctx, forceRefresh) {
   const hasCache = typeof caches !== 'undefined' && caches && caches.default;
   const cache = hasCache ? caches.default : null;
   const { url, bodyMd5 } = buildSignedRequest(env, path, bodyString);
-  const cacheKey = new Request('https://cache.internal' + path + '?bodyMd5=' + bodyMd5, { method: 'GET' });
+  const group = groupOf(path);
+  let cacheKey = null;
 
   /* 1) 只读接口先查边缘缓存（TTL 内直接返回；X-Force-Refresh 可绕过） */
   if (cache && isReadOnly && !forceRefresh && ttl > 0) {
+    const gen = await readGen(cache, group);
+    cacheKey = dataKeyOf(path, bodyMd5, gen);
     try {
       const hit = await cache.match(cacheKey);
       if (hit) {
         const text = await hit.text();
+        const storedAt = Number(hit.headers.get('X-Stored-At') || 0);
+        const age = storedAt ? Math.max(0, Math.round((Date.now() - storedAt) / 1000)) : 0;
         return new Response(text, {
           status: 200,
           headers: Object.assign({}, CORS_HEADERS, {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
-            'X-Proxy-Cache': 'HIT'
+            'X-Proxy-Cache': 'HIT',
+            'X-Proxy-Age': String(age)
           })
         });
       }
@@ -226,26 +281,30 @@ export async function handleApiCall(path, rawBody, env, ctx, forceRefresh) {
     return json({ code: 502, msg: '闲管家接口返回格式异常' }, 502);
   }
 
-  /* 3) 只读成功结果写入边缘缓存 */
+  /* 3) 只读成功结果写入边缘缓存：有 waitUntil 时后台写入，不阻塞本次响应 */
   if (cache && isReadOnly && result.code === 0 && ttl > 0) {
-    const toStore = new Response(respText, {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Cache-Control': 'public, max-age=' + ttl
+    try {
+      if (!cacheKey) {
+        const gen = await readGen(cache, group);
+        cacheKey = dataKeyOf(path, bodyMd5, gen);
       }
-    });
-    await runInBackground(ctx, cache.put(cacheKey, toStore));
+      const toStore = new Response(respText, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'public, max-age=' + ttl,
+          'X-Stored-At': String(Date.now())
+        }
+      });
+      if (ctx && typeof ctx.waitUntil === 'function') runInBackground(ctx, cache.put(cacheKey, toStore));
+      else await cache.put(cacheKey, toStore);
+    } catch (e) { /* 缓存写入失败不影响本次响应 */ }
   }
 
-  /* 4) 写操作成功后清理商品列表与该商品的详情缓存 */
+  /* 4) 写操作成功：自增受影响分组的「缓存代」，该分组所有分页/筛选/详情缓存立即失效 */
   if (cache && isWritePath && result.code === 0) {
-    const tasks = [cache.delete(cacheKeyOf('/api/open/product/list', PRODUCT_LIST_DEFAULT_BODY))];
-    const pid = body && body.product_id;
-    if (pid !== undefined && pid !== null) {
-      tasks.push(cache.delete(cacheKeyOf('/api/open/product/detail', { product_id: pid })));
-    }
-    await runInBackground(ctx, Promise.all(tasks.map(function (p) { return Promise.resolve(p).catch(function () {}); })));
+    const groups = WRITE_AFFECTS[group] || [group];
+    await Promise.all(groups.map(function (g) { return bumpGen(cache, g).catch(function () {}); }));
   }
 
   let cacheHeader = 'BYPASS';

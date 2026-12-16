@@ -146,7 +146,7 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 ### 后端做了什么
 
 1. **签名**：`sign = md5(AppKey + "," + md5(stableStringify(body)) + "," + timestamp + "," + AppSecret)`，请求 `https://open.goofish.pro{path}?appid=...&timestamp=...&sign=...`，POST JSON body。
-2. **只读接口边缘缓存**（Cloudflare Cache API，默认 300 秒）：`product/list`、`product/detail`、`order/list`、`trade/refund/list`、`kami/kind/list`。写接口成功后自动清除商品列表与该 `product_id` 详情缓存。
+2. **只读接口边缘缓存**（Cloudflare Cache API，默认 300 秒）：`product/list`、`product/detail`、`order/list`、`trade/refund/list`、`trade/refund/detail`、`trade/refund/refused/reason`、`kami/kind/list`、`kami/kind/info`、`kami/category/list`。按 `product / order / refund / kami` 四个分组管理「缓存代」：任意写接口成功后只自增受影响分组的缓存代，该分组所有分页/筛选/详情缓存一起立即失效（例如退款操作会同时失效 `refund` 与 `order`）；缓存写入用 `waitUntil` 放后台，不拖慢首次回源响应。响应头 `X-Proxy-Cache`（HIT/MISS/REFRESH/BYPASS/OFF）与 `X-Proxy-Age` 会暴露给前端，诊断页据此显示「命中 / 回源 / 强刷」标签。
 3. **写接口不缓存**（`product/edit`、`product/publish`、`product/downShelf`），响应带 `Cache-Control: no-store`。
 4. **安全**：只允许 `/api/open/...` 形式的路径（拒绝 `..`、`//`、带 query 的路径、外部 URL），避免被当成任意代理；请求体上限 1MB；上游 25 秒超时；可选 `ACCESS_TOKEN` 访问口令（常量时间比较）。
 5. 所有响应带 `Access-Control-Allow-Origin: *`，方便你从本地 `file://` 或其他域名调用。
@@ -176,4 +176,9 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 - **改完环境变量不生效**：到 Deployments 里 Retry 最新部署。
 - **想清掉浏览器本地缓存**：系统设置 → 「清空本地缓存」。
 - **免费额度**：Pages 静态请求免费不限量；Functions 免费版每天 10 万次调用，个人自用足够。
+- **诊断页显示 /ping 约 90ms，但业务接口 0.9–1.5 秒，为什么？**
+  - `/ping` 是纯边缘函数，不访问闲管家，90ms ≈ 你的网络到 Cloudflare 边缘的往返。
+  - 业务接口如果标签是「回源」，耗时 = 本机→边缘 + 边缘→闲管家源站往返 + 闲管家处理时间。Cloudflare 边缘在境外，闲管家源站在国内，这一跳容易到几百毫秒～1 秒多，且各接口快慢不同（卡密分类等查询更重）。
+  - 再看诊断页第二次测速：大多数接口变成「命中」，耗时接近 `/ping`，因为直接读边缘缓存、不再回源。第一次都是回源属于正常现象；缓存默认 300 秒，可在环境变量把 `CACHE_TTL_SECONDS` 调大（如 `600`）。
+  - 如果主要在本机/国内网络使用、想每次都直连源站：右上角头像 → 系统设置 → 请求方式切到「浏览器直连闲管家接口」并填写 AppKey / AppSecret（只存在本机浏览器 localStorage，公开电脑上别这么做）。实测国内直连源站约 150–300ms，通常比经 Cloudflare 边缘回源更快。
 - **安全提醒**：`APP_SECRET` 只放在 Cloudflare 环境变量（建议 Secret 类型）。不要把它写进前端或提交到 Git；`ACCESS_TOKEN` 建议设置，避免别人用你的域名消耗接口额度。

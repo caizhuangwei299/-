@@ -54,6 +54,7 @@
       '<div class="card diag-card" style="margin-top:14px">' +
         '<div class="diag-card-head"><h3>' + U.icon('activity') + '各接口响应耗时</h3><span class="sub" id="dTime">未测试</span></div>' +
         '<div class="diag-card-body" id="dRows"><div class="muted" style="font-size:12.5px;padding:6px 0 4px">测速结果会显示在这里：绿色 &lt;800ms 流畅，黄色 800–2000ms 偏慢，红色 &gt;2000ms 很慢。</div></div>' +
+        '<div class="diag-card-body diag-cache-hint">耗时 = 本机 → CF 边缘（参考 /ping）+ 边缘处理；标签「回源」表示还要加上 CF 边缘 → 闲管家源站的一整趟往返（常见几百毫秒到 1 秒多），「缓存命中」直接取边缘缓存不访问源站，所以接近 /ping 的耗时。新建或默认部署后第一次请求都是回源，再点一次「开始测速」即可看到缓存命中效果。</div>' +
       '</div>' +
 
       '<div class="card diag-card">' +
@@ -84,6 +85,14 @@
     return '<div class="kpi"><div class="kpi-label">' + U.esc(label) + '</div>' +
       '<div class="kpi-value ' + (tone || '') + '"' + (id ? ' id="' + id + '"' : '') + '>' + U.esc(value) + '</div>' +
       '<div class="kpi-sub">' + U.esc(sub) + '</div></div>';
+  }
+
+  function cacheTagHtml(r) {
+    if (!r || !r.cache) return '';
+    const map = { HIT: '命中', MISS: '回源', REFRESH: '强刷', BYPASS: '写入', OFF: '无缓存' };
+    let label = map[r.cache] || r.cache;
+    if (r.cache === 'HIT' && r.age !== '' && r.age !== undefined && r.age !== null) label += ' ' + r.age + 's';
+    return '<span class="d-cache d-cache-' + U.esc(String(r.cache).toLowerCase()) + '">' + U.esc(label) + '</span>';
   }
 
   function toneOf(ms, ok) {
@@ -223,7 +232,7 @@
       const pct = r.ok ? Math.max(2, Math.min(100, ms / maxMs * 100)) : 100;
       const tone = toneOf(ms, r.ok);
       return '<div class="d-row">' +
-        '<div class="d-name" title="' + U.esc(r.note || r.name) + '">' + U.esc(r.name) + '</div>' +
+        '<div class="d-name" title="' + U.esc(r.note || r.name) + '">' + U.esc(r.name) + cacheTagHtml(r) + '</div>' +
         '<div class="d-bar-track"><div class="d-bar ' + (tone === 'green' ? '' : tone) + '" style="width:' + pct.toFixed(1) + '%"></div></div>' +
         '<div class="d-val"' + (r.ok ? '' : ' title="' + U.esc(r.error || '') + '"') + '>' + (r.ok ? U.ms(r.ms) : '失败') + '</div>' +
         '<div class="d-chip">' + chipOf(ms, r.ok) + '</div>' +
@@ -281,7 +290,7 @@
         const t0 = (performance.now ? performance.now() : Date.now());
         try {
           const r = await Api.raw(t.path, t.body, { force: (!direct && state.force), retry: false, noDedupe: true, timeout: 30000 });
-          results.push({ name: t.name, note: t.path, ms: r.ms, ok: true, bytes: r.bytes });
+          results.push({ name: t.name, note: t.path, ms: r.ms, ok: true, bytes: r.bytes, cache: r.proxyCache || '', age: r.proxyAge || '' });
         } catch (e) {
           const ms = (e && typeof e.ms === 'number' && e.ms > 0) ? e.ms : ((performance.now ? performance.now() : Date.now()) - t0);
           results.push({ name: t.name, note: t.path, ms: ms, ok: false, bytes: 0, error: Api.message(e) });

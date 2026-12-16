@@ -192,7 +192,11 @@
         kind: 'api', path: path, code: result.code, ms: ms, bytes: text.length, status: resp.status
       });
     }
-    return { result: result, data: result.data, ms: ms, bytes: text.length, status: resp.status };
+    return {
+      result: result, data: result.data, ms: ms, bytes: text.length, status: resp.status,
+      proxyCache: resp.headers.get('X-Proxy-Cache') || '',
+      proxyAge: resp.headers.get('X-Proxy-Age') || ''
+    };
   }
 
   async function request(path, body, opts) {
@@ -209,7 +213,7 @@
         const t0 = now();
         try {
           const r = await once(path, body, opts);
-          emit({ at: Date.now(), path: path, ms: r.ms, bytes: r.bytes, ok: true, status: r.status, forced: !!opts.force, write: !!opts.write, error: '' });
+          emit({ at: Date.now(), path: path, ms: r.ms, bytes: r.bytes, ok: true, status: r.status, forced: !!opts.force, write: !!opts.write, error: '', cache: r.proxyCache || '', age: r.proxyAge || '' });
           return r;
         } catch (e) {
           lastErr = e;
