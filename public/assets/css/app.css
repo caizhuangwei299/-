@@ -1321,3 +1321,154 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--brand); }
 .stock-editor .se-field .field-hint { margin-top: 5px; font-size: 11.5px; color: var(--text-3); }
 .stock-editor .se-checks { display: flex; flex-direction: column; gap: 9px; padding-top: 1px; }
 .stock-editor .se-checks .check { font-size: 12.5px; }
+
+/* =========================================================
+   卡密管理 · 加库存弹窗 iOS 风格重构（仅作用于 .stock-editor）
+   ========================================================= */
+:root {
+  --ios-bg: #f2f2f7;
+  --ios-card: #ffffff;
+  --ios-ink: #1c1c1e;
+  --ios-ink-2: #3c3c43;
+  --ios-mute: #8e8e93;
+  --ios-line: rgba(60, 60, 67, .10);
+  --ios-green: #34c759;
+  --ios-blue: #007aff;
+  --ios-red: #ff3b30;
+  --ios-radius: 14px;
+}
+
+/* 弹窗容器：桌面保持居中卡片，手机上做成底部 sheet */
+.modal-overlay:has(.stock-editor),
+.modal-overlay:has(.stock-editor) .modal-panel { -webkit-tap-highlight-color: transparent; }
+.modal-panel:has(.stock-editor) .modal-body { background: transparent; }
+
+.stock-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ios-ink);
+}
+
+/* 通用 iOS 分组卡片 */
+.stock-editor .stock-target,
+.stock-editor .se-block {
+  background: var(--ios-card);
+  border: .5px solid var(--ios-line);
+  border-radius: var(--ios-radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .04);
+}
+.stock-editor .stock-target { padding: 14px 16px; margin: 0; }
+.stock-editor .stock-target .t-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.stock-editor .stock-target .t-name { font-size: 16px; font-weight: 600; color: var(--ios-ink); letter-spacing: -.2px; }
+.stock-editor .stock-target .t-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ios-mute); background: var(--ios-bg); padding: 3px 7px; border-radius: 6px; }
+.stock-editor .stock-target .t-stock { display: flex; align-items: baseline; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: .5px solid var(--ios-line); font-size: 13px; color: var(--ios-ink-2); }
+.stock-editor .stock-target .t-stock b { font-size: 22px; font-weight: 700; color: var(--ios-blue); font-variant-numeric: tabular-nums; }
+.stock-editor .stock-target .t-stock span { color: var(--ios-mute); }
+
+/* 卡密内容分组 */
+.stock-editor .se-block { padding: 14px 16px; }
+.stock-editor .se-label {
+  display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+  margin: 0 0 10px; flex-wrap: nowrap;
+}
+.stock-editor .se-label label { font-size: 14px; font-weight: 600; color: var(--ios-ink); margin: 0; }
+.stock-editor .se-label .req { color: var(--ios-red); margin-left: 3px; }
+.stock-editor .se-label .se-tools {
+  display: inline-flex; align-items: center; gap: 8px; margin-left: auto;
+  background: transparent; padding: 0; position: static;
+}
+.stock-editor .line-count {
+  font-size: 12px; font-weight: 600; color: var(--ios-blue);
+  background: rgba(0, 122, 255, .10); padding: 3px 10px; border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+.stock-editor .line-count.empty { color: var(--ios-mute); background: var(--ios-bg); }
+.stock-editor .se-clear {
+  border: 0; background: transparent; color: var(--ios-blue);
+  font-size: 13px; font-weight: 500; padding: 4px 2px; border-radius: 8px;
+  -webkit-tap-highlight-color: transparent;
+}
+.stock-editor .se-clear:active { opacity: .5; }
+.stock-editor #stCards.textarea {
+  width: 100%; min-height: 168px; margin: 0;
+  border: .5px solid var(--ios-line); border-radius: 10px;
+  background: var(--ios-bg); color: var(--ios-ink);
+  padding: 12px; font-size: 14px; line-height: 1.7;
+  box-shadow: none; resize: vertical;
+}
+.stock-editor #stCards.textarea:focus { border-color: var(--ios-blue); box-shadow: 0 0 0 3px rgba(0, 122, 255, .15); background: #fff; }
+.stock-editor .se-hint { margin: 8px 0 0; font-size: 12px; color: var(--ios-mute); line-height: 1.5; }
+
+/* 成本分组 */
+.stock-editor .se-field { position: relative; }
+.stock-editor .se-field label { font-size: 14px; font-weight: 600; color: var(--ios-ink); margin: 0 0 10px; }
+.stock-editor .se-field .input {
+  width: 100%; height: 44px; border: .5px solid var(--ios-line); border-radius: 10px;
+  background: var(--ios-bg); color: var(--ios-ink); font-size: 16px; padding: 0 14px; box-shadow: none;
+}
+.stock-editor .se-field .input:focus { border-color: var(--ios-blue); box-shadow: 0 0 0 3px rgba(0, 122, 255, .15); background: #fff; }
+.stock-editor .se-field .field-hint { display: block; margin-top: 7px; font-size: 12px; color: var(--ios-mute); }
+.stock-editor .se-field .field-hint b { color: var(--ios-ink-2); font-variant-numeric: tabular-nums; }
+
+/* 选项分组：iOS Switch */
+.stock-editor .se-options { padding: 0; overflow: hidden; }
+.stock-editor .ios-switch-row {
+  display: flex; align-items: center; gap: 14px;
+  min-height: 62px; padding: 11px 16px; margin: 0; cursor: pointer;
+  position: relative; -webkit-tap-highlight-color: transparent;
+}
+.stock-editor .ios-switch-row + .ios-switch-row { border-top: .5px solid var(--ios-line); }
+.stock-editor .ios-switch-row:active { background: rgba(0, 0, 0, .025); }
+.stock-editor .ios-switch-row .sw-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.stock-editor .ios-switch-row .sw-title { font-size: 15px; font-weight: 500; color: var(--ios-ink); }
+.stock-editor .ios-switch-row .sw-sub { font-size: 12px; color: var(--ios-mute); line-height: 1.4; }
+.stock-editor .ios-switch-row .sw-sub.warn { color: #c0392b; }
+.stock-editor .ios-switch { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.stock-editor .ios-switch-row .sw-track {
+  flex: 0 0 auto; width: 51px; height: 31px; border-radius: 16px;
+  background: #e5e5ea; position: relative; transition: background .22s ease;
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .04);
+}
+.stock-editor .ios-switch-row .sw-track::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 27px; height: 27px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .22), 0 0 1px rgba(0, 0, 0, .1);
+  transition: transform .22s cubic-bezier(.4, 0, .2, 1);
+}
+.stock-editor .ios-switch:checked + .sw-track { background: var(--ios-green); }
+.stock-editor .ios-switch:checked + .sw-track::after { transform: translateX(20px); }
+.stock-editor .ios-switch:focus-visible + .sw-track { box-shadow: 0 0 0 3px rgba(0, 122, 255, .35); }
+
+/* 弹窗底部按钮：iOS 大按钮 */
+.modal-panel:has(.stock-editor) .modal-foot { gap: 10px; }
+.modal-panel:has(.stock-editor) .modal-foot .btn { flex: 1 1 0; height: 46px; border-radius: 13px; font-size: 15px; font-weight: 600; }
+.modal-panel:has(.stock-editor) .modal-foot .btn-ghost { background: var(--ios-bg); border-color: transparent; color: var(--ios-blue); }
+.modal-panel:has(.stock-editor) .modal-foot .btn-primary { background: var(--ios-blue); box-shadow: none; }
+.modal-panel:has(.stock-editor) .modal-foot .btn-primary:hover { background: #0069d9; }
+
+/* 手机端：底部 sheet */
+@media (max-width: 640px) {
+  .modal-overlay:has(.stock-editor) { padding: 0; align-items: flex-end; }
+  .modal-panel:has(.stock-editor) {
+    width: 100%; max-width: none; border-radius: 22px 22px 0 0;
+    max-height: 94dvh; display: flex; flex-direction: column;
+    animation: ios-sheet-up .28s cubic-bezier(.32, .72, 0, 1);
+  }
+  @keyframes ios-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-panel:has(.stock-editor) .modal-head { padding: 18px 20px 10px; }
+  .modal-panel:has(.stock-editor) .modal-head::before {
+    content: ''; position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 5px; border-radius: 3px; background: rgba(60, 60, 67, .22);
+  }
+  .modal-panel:has(.stock-editor) .modal-body { padding: 4px 16px 16px; }
+  .modal-panel:has(.stock-editor) .modal-foot {
+    padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  }
+  .modal-panel:has(.stock-editor) .modal-title { font-size: 17px; }
+  .stock-editor .stock-target .t-name { font-size: 15px; }
+  .stock-editor #stCards.textarea { min-height: 180px; font-size: 16px; }
+  .stock-editor .ios-switch-row { min-height: 64px; }
+}
