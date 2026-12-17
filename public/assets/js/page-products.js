@@ -281,15 +281,17 @@
             '<span>更新 ' + U.timeShort(p.update_time || p.online_time || p.create_time) + '</span>' +
           '</div>' +
         '</div>' +
-        '<div class="p-price"><b>' + U.yuan(p.price) + '</b><span>售价</span></div>' +
-        '<div class="p-stock"><b class="' + (zeroStock ? 'is-zero' : '') + '">' + U.esc(p.stock != null ? p.stock : '-') + '</b><span>库存</span></div>' +
         '<div class="p-status">' + UI.badge(L.productText(status), tone) + '</div>' +
-        '<div class="p-actions">' +
-          '<button type="button" class="btn btn-soft btn-sm" data-act="view" data-id="' + U.esc(id) + '">' + U.icon('eye') + '查看</button>' +
-          '<button type="button" class="btn btn-ghost btn-sm" data-act="sku" data-id="' + U.esc(id) + '">' + (state.expandedSkuId === id ? '收起规格' : '规格') + '</button>' +
-          (up
-            ? '<button type="button" class="btn btn-danger-soft btn-sm" data-act="shelf" data-up="0" data-id="' + U.esc(id) + '">下架</button>'
-            : (offGroup ? '<button type="button" class="btn btn-green-soft btn-sm" data-act="shelf" data-up="1" data-id="' + U.esc(id) + '">上架</button>' : '')) +
+        '<div class="p-foot">' +
+          '<div class="p-price"><b>' + U.yuan(p.price) + '</b><span>售价</span></div>' +
+          '<div class="p-stock"><b class="' + (zeroStock ? 'is-zero' : '') + '">' + U.esc(p.stock != null ? p.stock : '-') + '</b><span>库存</span></div>' +
+          '<div class="p-actions">' +
+            '<button type="button" class="btn btn-soft btn-sm" data-act="view" data-id="' + U.esc(id) + '">' + U.icon('eye') + '查看</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-act="sku" data-id="' + U.esc(id) + '">' + (state.expandedSkuId === id ? '收起规格' : '规格') + '</button>' +
+            (up
+              ? '<button type="button" class="btn btn-danger-soft btn-sm" data-act="shelf" data-up="0" data-id="' + U.esc(id) + '">下架</button>'
+              : (offGroup ? '<button type="button" class="btn btn-green-soft btn-sm" data-act="shelf" data-up="1" data-id="' + U.esc(id) + '">上架</button>' : '')) +
+          '</div>' +
         '</div>' +
       '</article>';
   }
