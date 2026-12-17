@@ -2,6 +2,7 @@
 (function (X) {
   'use strict';
   const U = X.U, UI = X.UI, Api = X.Api, Config = X.Config, Toast = X.Toast, Modal = X.Modal;
+  const Native = X.Native || { isNative: false, route: function () {}, overlay: function () {} };
 
   const ROUTES = [
     { key: 'products', icon: 'box2' },
@@ -147,6 +148,7 @@
       ensureDom();
       if (opened) { try { input.focus({ preventScroll: true }); } catch (e) {} return; }
       opened = true;
+      Native.overlay('palette', true);
       lastFocus = document.activeElement;
       input.value = '';
       active = 0;
@@ -159,6 +161,7 @@
     function close(after) {
       if (!opened) { if (after) after(); return; }
       opened = false;
+      Native.overlay('palette', false);
       if (overlay) overlay.classList.remove('is-open');
       document.documentElement.classList.remove('no-scroll');
       const focusEl = lastFocus;
@@ -297,6 +300,7 @@
     document.title = def.title + ' · 闲管家工作台';
 
     current = { key: key, def: def, el: el };
+    try { Native.route(key); } catch (e) {}
     try {
       def.mount(el);
     } catch (e) {
@@ -591,6 +595,12 @@
 
     Api.subscribe(function (entry) { if (tpPending) tpDone(140); updatePill(entry); });
     updatePill(Api.latest());
+
+    // 原生壳下拉刷新：走页面级强制刷新，而不是整页重载
+    if (Native.isNative) {
+      if (!window.XGJApp) window.XGJApp = {};
+      window.XGJApp.refresh = function () { return refreshCurrent(); };
+    }
 
     // 顶栏「最近接口」在未测速页也应立即有值：仅读取日志，不额外发请求
     route();

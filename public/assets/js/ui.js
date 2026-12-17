@@ -57,6 +57,9 @@
       el.innerHTML = '<span class="toast-ico">' + U.icon(iconName) + '</span><div class="toast-msg"></div><button class="toast-x" aria-label="关闭">' + U.icon('x') + '</button>';
       el.querySelector('.toast-msg').textContent = String(msg == null ? '' : msg);
       root.appendChild(el);
+      if (X.Native && X.Native.isNative && (type === 'success' || type === 'error' || type === 'warn')) {
+        X.Native.haptic(type === 'success' ? 'success' : (type === 'error' ? 'error' : 'warning'));
+      }
       while (root.children.length > this.max) root.removeChild(root.firstChild);
 
       let closed = false;
@@ -147,7 +150,10 @@
           overlay.classList.add('is-closing');
           const idx = self.stack.indexOf(ctrl);
           if (idx >= 0) self.stack.splice(idx, 1);
-          if (!self.stack.length) document.documentElement.classList.remove('no-scroll');
+          if (!self.stack.length) {
+            document.documentElement.classList.remove('no-scroll');
+            if (X.Native) X.Native.overlay('modal', false);
+          }
           setTimeout(() => { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }, 140);
           try { if (opts.onClose) opts.onClose(reason); } catch (e) { console.error(e); }
           if (prevFocus && typeof prevFocus.focus === 'function') {
@@ -177,6 +183,7 @@
 
       document.body.appendChild(overlay);
       document.documentElement.classList.add('no-scroll');
+      if (X.Native) X.Native.overlay('modal', true);
       self.stack.push(ctrl);
       self._bindKeys();
 
