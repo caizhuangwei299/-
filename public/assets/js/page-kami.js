@@ -394,16 +394,15 @@
       body:
         '<div class="stock-editor">' +
           '<div class="stock-target">' +
-            '<div class="t-top"><span class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</span>' +
-              '<span class="t-id">ID ' + U.esc(id) + '</span></div>' +
-            '<div class="t-stock"><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b><span>当前未售库存</span></div>' +
+            '<span class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</span>' +
+            '<span class="t-stock"><span>未售</span><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b></span>' +
           '</div>' +
           '<div class="se-block">' +
             '<div class="se-label"><label for="stCards">卡密内容<span class="req">*</span></label>' +
               '<span class="se-tools"><span class="line-count" id="stCount">0 条</span>' +
                 '<button type="button" class="se-clear" data-act="clear-cards">清空</button></span>' +
             '</div>' +
-            '<textarea class="textarea" id="stCards" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+            '<textarea class="textarea" id="stCards" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
               'placeholder="每行一条卡密，可直接粘贴&#10;ABC123456789&#10;DEF987654321"></textarea>' +
             '<div class="se-hint">每行一条，重复卡密会自动跳过；卡密写入「卡密密码」字段。</div>' +
           '</div>' +
@@ -414,11 +413,11 @@
           '</div>' +
           '<div class="se-block se-options">' +
             '<label class="ios-switch-row" for="stPriority">' +
-              '<span class="sw-text"><span class="sw-title">优先售出</span><span class="sw-sub">新卡密排在前面优先发货</span></span>' +
+              '<span class="sw-text"><span class="sw-title">优先售出</span><span class="sw-sub">新卡密优先发货</span></span>' +
               '<input type="checkbox" id="stPriority" class="ios-switch" checked><span class="sw-track" aria-hidden="true"></span>' +
             '</label>' +
             '<label class="ios-switch-row" for="stCover">' +
-              '<span class="sw-text"><span class="sw-title">覆盖现有库存</span><span class="sw-sub warn">开启将清空该卡种当前未售卡密</span></span>' +
+              '<span class="sw-text"><span class="sw-title">覆盖现有库存</span><span class="sw-sub warn">将清空当前未售卡密</span></span>' +
               '<input type="checkbox" id="stCover" class="ios-switch"><span class="sw-track" aria-hidden="true"></span>' +
             '</label>' +
           '</div>' +
