@@ -1,986 +1,200 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#e6edf6">
-<title>添加卡密库存</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234a84f0'/%3E%3Cstop offset='1' stop-color='%232159cf'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Ctext x='32' y='45' font-size='34' font-weight='800' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E卡%3C/text%3E%3C/svg%3E">
-<style>
-  :root {
-    --bg-base: #e6edf6;
-    --glass-line: rgba(255, 255, 255, .92);
-    --glass-stroke: rgba(22, 30, 48, .075);
-    --primary: #2f6fed;
-    --primary-600: #255fd6;
-    --primary-soft: rgba(47, 111, 237, .10);
-    --success: #0f7a45;
-    --success-soft: rgba(15, 122, 69, .11);
-    --warning: #b45309;
-    --warning-soft: rgba(180, 83, 9, .11);
-    --text-primary: #16191f;
-    --text-secondary: #4a5262;
-    --text-tertiary: #7b8494;
-    --radius: 24px;
-    --card-shadow: 0 10px 30px rgba(24, 38, 68, .075), 0 1px 4px rgba(24, 38, 68, .04);
-    --shadow-inner: inset 0 1px 0 rgba(255, 255, 255, .95);
-    --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace;
-    --ease: cubic-bezier(0.32, 0.72, 0, 1);
-    color-scheme: light;
-  }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    font-family: var(--font);
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--text-primary);
-    background-color: var(--bg-base);
-    background-image:
-      radial-gradient(58% 52% at 10% 6%, rgba(120, 165, 230, .55), transparent 62%),
-      radial-gradient(46% 46% at 90% 16%, rgba(143, 182, 204, .46), transparent 60%),
-      radial-gradient(52% 52% at 80% 94%, rgba(127, 207, 194, .30), transparent 62%),
-      radial-gradient(42% 42% at 14% 90%, rgba(140, 156, 184, .30), transparent 60%);
-    background-attachment: fixed;
-    background-repeat: no-repeat;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    -webkit-tap-highlight-color: transparent;
-  }
-  button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
-  button { cursor: pointer; }
-  [hidden] { display: none !important; }
-
-  .wrap { width: 100%; max-width: 460px; margin: 0 auto; padding: 20px 14px 44px; }
-
-  /* —— 顶部 —— */
-  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 2px 4px 0; }
-  .logo {
-    flex: none; width: 40px; height: 40px; border-radius: 12px;
-    background: linear-gradient(160deg, #4a84f0 0%, #2f6fed 58%, #2159cf 100%);
-    color: #fff; font-size: 18px; font-weight: 800;
-    display: flex; align-items: center; justify-content: center;
-    box-shadow: 0 6px 16px rgba(47, 111, 237, .28), inset 0 1px 0 rgba(255, 255, 255, .3);
-  }
-  .top h1 { font-size: 18px; font-weight: 800; letter-spacing: -.3px; line-height: 1.25; white-space: nowrap; }
-  .top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
-  .conn { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; }
-  .conn i { width: 7px; height: 7px; border-radius: 50%; background: #b3bdcc; flex: none; }
-  .conn.ok i { background: var(--success); }
-  .conn.err i, .conn.busy i { background: var(--warning); }
-
-  .glass {
-    background: linear-gradient(150deg, rgba(255, 255, 255, .80) 0%, rgba(255, 255, 255, .62) 100%);
-    -webkit-backdrop-filter: saturate(112%) blur(16px);
-    backdrop-filter: saturate(112%) blur(16px);
-    border: .5px solid var(--glass-line);
-    border-radius: var(--radius);
-    box-shadow: var(--card-shadow), var(--shadow-inner);
-  }
-
-  .ghost-btn {
-    flex: none; display: inline-flex; align-items: center; gap: 5px;
-    height: 36px; padding: 0 12px; border-radius: 12px;
-    background: rgba(255, 255, 255, .64); border: .5px solid rgba(22, 30, 48, .10);
-    color: var(--text-secondary); font-size: 12.5px; font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85);
-    transition: background .2s var(--ease), color .2s var(--ease);
-  }
-  .ghost-btn:hover { background: rgba(255, 255, 255, .92); color: var(--text-primary); }
-  .ghost-btn svg { width: 14px; height: 14px; }
-
-  /* 设置面板 */
-  .cfg-panel { padding: 14px; margin-bottom: 12px; }
-  .cfg-panel .cfg-grid { display: grid; gap: 10px; }
-  .cfg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .cfg-result { font-size: 12px; color: var(--text-tertiary); word-break: break-all; }
-  .cfg-result.ok { color: var(--success); }
-  .cfg-result.err { color: var(--warning); }
-
-  /* 横幅 */
-  .banner { display: flex; align-items: flex-start; gap: 8px; padding: 11px 12px; border-radius: 16px; font-size: 12.5px; line-height: 1.55; margin-bottom: 12px; background: var(--warning-soft); color: #8a3e07; border: .5px solid rgba(180, 83, 9, .18); }
-  .banner .grow { flex: 1; min-width: 0; word-break: break-word; }
-  .banner button { flex: none; border: 0; background: rgba(255, 255, 255, .6); border-radius: 9px; padding: 4px 9px; font-size: 12px; font-weight: 600; color: inherit; }
-
-  /* 卡片 */
-  .card { padding: 15px 15px 16px; margin-bottom: 12px; }
-  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 11px; }
-  .card-ico {
-    flex: none; width: 26px; height: 26px; border-radius: 9px;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: var(--primary-soft); border: .5px solid var(--glass-stroke); color: var(--primary);
-  }
-  .card-ico svg { width: 14px; height: 14px; }
-  .card-head h2 { font-size: 14.5px; font-weight: 700; letter-spacing: -.2px; }
-  .card-head .sub { margin-left: auto; font-size: 11.5px; color: var(--text-tertiary); text-align: right; white-space: nowrap; }
-  .link-btn { border: 0; background: transparent; color: var(--primary); font-size: 12px; font-weight: 600; padding: 3px 5px; border-radius: 8px; white-space: nowrap; }
-  .link-btn:hover { background: var(--primary-soft); }
-
-  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin-bottom: 10px; }
-  .field:last-child { margin-bottom: 0; }
-  .field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); letter-spacing: .1px; }
-  .req { color: var(--warning); margin-left: 2px; }
-  .input, .select, .textarea {
-    width: 100%; background: rgba(255, 255, 255, .74);
-    border: .5px solid rgba(22, 30, 48, .12); border-radius: 14px;
-    padding: 10px 12px; font-size: 16px; line-height: 1.4; outline: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85);
-    transition: border-color .18s, box-shadow .18s, background .18s;
-  }
-  .input { height: 42px; padding: 0 12px; }
-  .select {
-    height: 42px; padding: 0 34px 0 12px; appearance: none; -webkit-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%237b8494' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-    background-repeat: no-repeat; background-position: right 12px center;
-    text-overflow: ellipsis; cursor: pointer;
-  }
-  .textarea { font-family: var(--mono); font-size: 14px; line-height: 1.6; min-height: 176px; resize: vertical; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
-  .input::placeholder, .textarea::placeholder { color: #9aa2b1; }
-  .input:focus, .select:focus, .textarea:focus { border-color: rgba(47, 111, 237, .55); box-shadow: 0 0 0 3px rgba(47, 111, 237, .13), inset 0 1px 0 rgba(255, 255, 255, .9); background: rgba(255, 255, 255, .92); }
-
-  /* 已选卡种 */
-  .sel-card {
-    margin-top: 10px; padding: 12px; border-radius: 16px;
-    background: rgba(255, 255, 255, .52); border: .5px solid rgba(22, 30, 48, .07);
-  }
-  .sel-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .sel-name { font-size: 14.5px; font-weight: 700; word-break: break-word; letter-spacing: -.1px; }
-  .sel-id { flex: none; font-family: var(--mono); font-size: 10.5px; color: var(--text-tertiary); }
-  .sel-stats { display: flex; gap: 8px; margin-top: 10px; }
-  .sel-stats > div {
-    flex: 1; min-width: 0; padding: 8px 6px; text-align: center;
-    background: rgba(255, 255, 255, .58); border: .5px solid rgba(22, 30, 48, .06); border-radius: 12px;
-  }
-  .sel-stats b { display: block; font-size: 16px; font-weight: 800; font-family: var(--mono); line-height: 1.3; letter-spacing: -.3px; }
-  .sel-stats b.zero { color: var(--warning); }
-  .sel-stats b.cost { font-size: 14px; }
-  .sel-stats span { display: block; font-size: 10.5px; color: var(--text-tertiary); margin-top: 1px; white-space: nowrap; }
-
-  /* 卡密 */
-  .line-info { font-size: 12px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; margin-left: auto; }
-  .line-info.warn { color: var(--warning); }
-
-  /* 成本与选项 */
-  .cost-row { display: flex; align-items: center; gap: 8px; }
-  .cost-row .input { flex: 1; min-width: 0; }
-  .cost-unit { flex: none; font-size: 11.5px; font-weight: 600; color: var(--text-secondary); background: rgba(255, 255, 255, .58); border: .5px solid rgba(22, 30, 48, .07); border-radius: 12px; padding: 11px 10px; white-space: nowrap; }
-  .cost-unit b { font-family: var(--mono); font-weight: 700; color: var(--text-primary); }
-  .toggles { display: flex; gap: 8px; flex-wrap: wrap; }
-  .toggle { position: relative; flex: 1 1 0; min-width: 120px; }
-  .toggle input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-  .toggle span {
-    display: flex; align-items: center; justify-content: center; gap: 6px;
-    height: 40px; padding: 0 8px; border-radius: 13px;
-    background: rgba(255, 255, 255, .56); border: .5px solid rgba(22, 30, 48, .09);
-    color: var(--text-secondary); font-size: 12.5px; font-weight: 600; white-space: nowrap;
-    transition: background .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease);
-  }
-  .toggle input:checked + span {
-    background: var(--primary-soft); border-color: rgba(47, 111, 237, .32); color: var(--primary-600);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7);
-  }
-  .toggle input:focus-visible + span { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-  /* 提交按钮 */
-  .btn-primary {
-    width: 100%; height: 48px; margin-top: 14px; border: 0; border-radius: 15px;
-    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-    font-size: 15px; font-weight: 700; letter-spacing: .2px; color: #fff;
-    background: linear-gradient(180deg, #4a84f0 0%, #2f6fed 58%, #2159cf 100%);
-    box-shadow: 0 6px 16px rgba(47, 111, 237, .26), inset 0 1px 0 rgba(255, 255, 255, .26);
-    transition: background .2s var(--ease), box-shadow .2s var(--ease), opacity .2s;
-  }
-  .btn-primary:hover:not(:disabled) { background: linear-gradient(180deg, #5a90f3 0%, #3d7bf0 58%, #2a63d8 100%); box-shadow: 0 8px 20px rgba(47, 111, 237, .32), inset 0 1px 0 rgba(255, 255, 255, .3); }
-  .btn-primary:disabled { opacity: .38; cursor: not-allowed; box-shadow: none; }
-  .btn-ghost {
-    height: 40px; padding: 0 14px; border-radius: 13px; border: .5px solid rgba(22, 30, 48, .11);
-    background: rgba(255, 255, 255, .64); color: var(--text-secondary); font-size: 13px; font-weight: 600;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .85);
-  }
-  .btn-ghost:hover { background: rgba(255, 255, 255, .92); color: var(--text-primary); }
-  .btn-sm { height: 40px; padding: 0 15px; font-size: 13px; }
-  .btn-danger { background: linear-gradient(180deg, #cf8a24 0%, #b45309 58%, #93430a 100%); color: #fff; border: 0; box-shadow: 0 6px 16px rgba(180, 83, 9, .22), inset 0 1px 0 rgba(255, 255, 255, .22); }
-  .spin { width: 15px; height: 15px; border: 2px solid rgba(255, 255, 255, .45); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-
-  .result { margin-top: 12px; padding: 11px 12px; border-radius: 14px; font-size: 12.5px; line-height: 1.6; word-break: break-word; }
-  .result.ok { background: var(--success-soft); color: #0b5e36; border: .5px solid rgba(15, 122, 69, .16); }
-  .result.err { background: var(--warning-soft); color: #8a3e07; border: .5px solid rgba(180, 83, 9, .18); }
-  .result b { font-weight: 800; }
-
-  /* 最近提交 */
-  .hist-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid rgba(22, 30, 48, .06); font-size: 12.5px; }
-  .hist-row:last-child { border-bottom: 0; padding-bottom: 0; }
-  .hist-time { flex: none; width: 78px; color: var(--text-tertiary); font-size: 11px; font-family: var(--mono); }
-  .hist-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-  .hist-num { flex: none; font-weight: 700; font-family: var(--mono); color: var(--primary-600); }
-  .hist-cost { flex: none; color: var(--text-tertiary); font-size: 11px; width: 58px; text-align: right; }
-
-  /* Toast */
-  .toast {
-    position: fixed; left: 50%; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 10px);
-    background: rgba(22, 28, 40, .86); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
-    color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 90; max-width: calc(100vw - 32px);
-    box-shadow: 0 12px 30px rgba(24, 38, 68, .25);
-  }
-  .toast.show { opacity: 1; transform: translate(-50%, 0); }
-
-  /* 确认弹窗 */
-  .mask { position: fixed; inset: 0; background: rgba(22, 32, 52, .32); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 22px; z-index: 100; }
-  .dialog {
-    width: 100%; max-width: 380px; padding: 20px;
-    background: linear-gradient(160deg, rgba(255, 255, 255, .94) 0%, rgba(255, 255, 255, .84) 100%);
-    -webkit-backdrop-filter: saturate(118%) blur(24px); backdrop-filter: saturate(118%) blur(24px);
-    border: .5px solid rgba(255, 255, 255, .95); border-radius: 24px;
-    box-shadow: 0 24px 60px rgba(24, 38, 68, .24), inset 0 1px 0 #fff;
-  }
-  .dialog h3 { font-size: 16px; font-weight: 800; margin-bottom: 8px; letter-spacing: -.2px; }
-  .dialog p { font-size: 13px; color: var(--text-secondary); line-height: 1.65; margin-bottom: 16px; word-break: break-word; }
-  .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
-  .dialog-actions .btn-primary { width: auto; margin: 0; flex: none; height: 40px; padding: 0 18px; border-radius: 13px; font-size: 13.5px; }
-
-  @media (max-width: 380px) {
-    .wrap { padding: 14px 10px 36px; }
-    .top h1 { font-size: 16px; }
-    .hist-cost { display: none; }
-    .toggle { min-width: 0; }
-    .toggle span { font-size: 12px; }
-    .top-right { gap: 5px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    * { transition: none !important; animation-duration: .01ms !important; }
-  }
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#e6edf6">
+  <title>卡密管理 · 闲管家工作台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5a1f'/%3E%3Ctext x='32' y='44' font-size='34' font-weight='800' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E闲%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <span class="logo">卡</span>
-    <h1>添加卡密库存</h1>
-    <div class="top-right">
-      <span class="conn" id="conn"><i></i><span id="connText">连接中…</span></span>
-      <button type="button" class="ghost-btn" id="btnCfg" aria-label="连接设置">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
-      </button>
-    </div>
-  </header>
-
-  <section class="glass cfg-panel" id="cfgPanel" hidden>
-    <div class="cfg-grid">
-      <div class="field" style="margin:0">
-        <label for="cfgBase">后端地址</label>
-        <input class="input" id="cfgBase" type="url" placeholder="留空 = 当前站点" spellcheck="false" autocomplete="off">
+<div class="app" id="app">
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 id="pageTitle">卡密管理</h1>
       </div>
-      <div class="field" style="margin:0">
-        <label for="cfgToken">访问口令</label>
-        <input class="input" id="cfgToken" type="password" placeholder="未设置可留空" spellcheck="false" autocomplete="off">
+      <div class="topbar-right">
+        <button type="button" class="pill-latency" id="latencyPill" title="最近一次接口耗时，点击打开设置">
+          <span class="dot idle" id="latencyDot"></span>
+          <span class="pill-label">最近接口&nbsp;</span>
+          <span id="latencyText">—</span>
+        </button>
+        <button type="button" class="btn btn-ghost" id="globalRefresh" title="刷新卡种列表（绕过缓存重新请求）">
+          <span data-ico="refresh"></span><span>刷新</span>
+        </button>
+        <button type="button" class="btn btn-primary" id="addStockBtn" title="选择卡种并添加卡密库存">
+          <span data-ico="plus"></span><span>加库存</span>
+        </button>
+        <button type="button" class="icon-btn" id="settingsBtn" title="连接设置（访问口令）">
+          <span data-ico="settings"></span>
+        </button>
       </div>
-    </div>
-    <div class="cfg-actions">
-      <button type="button" class="btn-primary" id="cfgSave" style="width:auto;margin:0;height:40px;padding:0 16px;font-size:13.5px;border-radius:13px;flex:none">保存并测试</button>
-      <button type="button" class="btn-ghost" id="cfgCancel">收起</button>
-      <span class="cfg-result" id="cfgResult"></span>
-    </div>
-  </section>
+    </header>
 
-  <div class="banner" id="banner" hidden></div>
-
-  <!-- 选卡种 -->
-  <section class="glass card">
-    <div class="card-head">
-      <span class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"/></svg></span>
-      <h2>选择卡种</h2>
-      <span class="sub" id="kindNote"></span>
-      <button type="button" class="link-btn" id="btnReload">刷新</button>
-    </div>
-
-    <div class="field">
-      <input class="input" id="kSearch" type="search" placeholder="搜索卡种名称或 ID" autocomplete="off" enterkeyhint="search" aria-label="搜索卡种">
-    </div>
-    <div class="field" style="margin-bottom:0">
-      <select class="select" id="kSelect" aria-label="选择卡种">
-        <option value="">请选择卡种</option>
-      </select>
-    </div>
-
-    <div class="sel-card" id="selCard" hidden>
-      <div class="sel-top">
-        <span class="sel-name" id="selName"></span>
-        <span class="sel-id" id="selId"></span>
-      </div>
-      <div class="sel-stats">
-        <div><b id="selStock">-</b><span>当前库存</span></div>
-        <div><b id="selSold">-</b><span>已售</span></div>
-        <div><b class="cost" id="selCost">-</b><span>卡种成本</span></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- 卡密内容 -->
-  <section class="glass card">
-    <div class="card-head">
-      <span class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h10M7 14h6"/></svg></span>
-      <h2>卡密内容</h2>
-      <span class="line-info" id="lineInfo">0 条</span>
-      <button type="button" class="link-btn" id="btnClearCards">清空</button>
-    </div>
-    <textarea class="textarea" id="cards" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="卡密内容" placeholder="每行一条卡密，例如：&#10;ABC123456789&#10;DEF987654321"></textarea>
-  </section>
-
-  <!-- 成本与提交 -->
-  <section class="glass card">
-    <div class="card-head">
-      <span class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5.5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
-      <h2>成本与提交</h2>
-    </div>
-
-    <div class="field">
-      <label for="cost">每张成本（元）<span class="req">*</span></label>
-      <div class="cost-row">
-        <input class="input" id="cost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00">
-        <span class="cost-unit">= <b id="costFen">0</b> 分</span>
-      </div>
-    </div>
-
-    <div class="field">
-      <div class="toggles">
-        <label class="toggle"><input type="checkbox" id="optPriority" checked><span>优先售出</span></label>
-        <label class="toggle"><input type="checkbox" id="optCover"><span>覆盖现有库存</span></label>
-      </div>
-    </div>
-
-    <button type="button" class="btn-primary" id="btnSubmit" disabled>提交添加</button>
-    <div class="result" id="result" hidden></div>
-  </section>
-
-  <!-- 最近提交 -->
-  <section class="glass card" id="histCard" hidden>
-    <div class="card-head" style="margin-bottom:4px">
-      <span class="card-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-      <h2 style="font-size:13.5px;color:var(--text-secondary)">最近提交</h2>
-      <button type="button" class="link-btn" id="histClear" style="margin-left:auto">清空</button>
-    </div>
-    <div id="histList"></div>
-  </section>
-</div>
-
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-<div class="mask" id="mask" hidden>
-  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cfTitle">
-    <h3 id="cfTitle"></h3>
-    <p id="cfText"></p>
-    <div class="dialog-actions">
-      <button type="button" class="btn-ghost btn-sm" id="cfCancel">取消</button>
-      <button type="button" class="btn-primary" id="cfOk">确定</button>
-    </div>
+    <main class="view" id="view">
+      <div class="boot-loading"><span class="spinner"></span><span>正在加载卡密管理…</span></div>
+    </main>
   </div>
+
+  <nav class="tabbar" aria-label="底部导航">
+    <a class="tab-item" href="index.html#/products"><span class="tab-ico" data-ico="box2"></span><span>商品</span></a>
+    <a class="tab-item" href="index.html#/orders"><span class="tab-ico" data-ico="receipt"></span><span>订单</span></a>
+    <a class="tab-item" href="index.html#/refunds"><span class="tab-ico" data-ico="refund"></span><span>售后</span></a>
+    <a class="tab-item is-active" href="stock.html"><span class="tab-ico" data-ico="ticket"></span><span>卡密</span></a>
+    <a class="tab-item" href="index.html#/diag"><span class="tab-ico" data-ico="activity"></span><span>诊断</span></a>
+  </nav>
 </div>
 
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+<noscript>
+  <div style="padding:40px;text-align:center;font-family:sans-serif;">本页需要启用 JavaScript 才能运行。</div>
+</noscript>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/md5.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/page-kami.js"></script>
 <script>
 (function () {
   'use strict';
+  const U = XGJ.U, Api = XGJ.Api, Config = XGJ.Config, Modal = XGJ.Modal, Toast = XGJ.Toast;
 
-  var CFG_KEY = 'xgj:stock:cfg';
-  var LAST_KEY = 'xgj:stock:last';
-  var HIST_KEY = 'xgj:stock:hist';
-  var KIND_PAGE_SIZE = 50;
-  var HIST_MAX = 8;
+  U.$$('[data-ico]').forEach(el => { el.innerHTML = U.icon(el.dataset.ico); });
+  document.title = '卡密管理 · 闲管家工作台';
 
-  var $ = function (id) { return document.getElementById(id); };
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
+  /* 顶栏耗时 */
+  function updatePill(entry) {
+    const dot = document.getElementById('latencyDot');
+    const txt = document.getElementById('latencyText');
+    const pill = document.getElementById('latencyPill');
+    if (!entry) { dot.className = 'dot idle'; txt.textContent = '—'; pill.title = '最近一次接口耗时，点击打开设置'; return; }
+    if (!entry.ok) { dot.className = 'dot red'; txt.textContent = '失败'; }
+    else { dot.className = 'dot ' + (entry.ms < 800 ? 'green' : (entry.ms < 2000 ? 'amber' : 'red')); txt.textContent = U.ms(entry.ms); }
+    pill.title = (entry.write ? '写请求 ' : '') + entry.path + ' · ' + U.ms(entry.ms) +
+      (entry.forced ? ' · 强制回源' : '') + (entry.ok ? '' : ' · ' + (entry.error || '失败')) + '，点击打开设置';
   }
-  function yuanText(v) {
-    var n = parseFloat(v);
-    if (!isFinite(n)) return '-';
-    return '¥' + n.toFixed(2);
-  }
-  function pad2(n) { return n < 10 ? '0' + n : String(n); }
-  function fmtTime(ts) {
-    var d = new Date(ts);
-    return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  }
+  Api.subscribe(updatePill);
+  updatePill(Api.latest());
 
-  /* ================= 本地配置 ================= */
-  var CFG = { base: '', token: '' };
-  (function loadCfg() {
-    try {
-      var o = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
-      if (o && typeof o === 'object') { CFG.base = String(o.base || ''); CFG.token = String(o.token || ''); }
-    } catch (e) {}
-  })();
-
-  function apiUrl(p) {
-    var b = String(CFG.base || '').replace(/\/+$/, '');
-    return b + p;
+  /* 挂载卡密模块 */
+  const view = document.getElementById('view');
+  view.innerHTML = '';
+  const page = document.createElement('div');
+  page.className = 'page';
+  view.appendChild(page);
+  try {
+    XGJ.Pages.kami.mount(page);
+  } catch (e) {
+    view.innerHTML = XGJ.UI.errorBox('页面初始化失败：' + (e && e.message || e));
   }
 
-  /* ================= 请求层 ================= */
-  async function api(path, body, opts) {
-    opts = opts || {};
-    var headers = { 'Content-Type': 'application/json' };
-    if (CFG.token) headers['X-Access-Token'] = CFG.token;
-    if (opts.force) headers['X-Force-Refresh'] = 'true';
-    var ctrl = new AbortController();
-    var timedOut = false;
-    var timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, opts.timeout || 30000);
-    var resp, text;
-    try {
-      resp = await fetch(apiUrl('/api/gw'), {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify({ path: path, body: body || {} }),
-        signal: ctrl.signal,
-        cache: 'no-store'
-      });
-      text = await resp.text();
-    } catch (e) {
-      clearTimeout(timer);
-      var ne = new Error(timedOut ? '请求超时（' + Math.round((opts.timeout || 30000) / 1000) + ' 秒无响应）' : '网络请求失败，无法连接后端');
-      ne.kind = timedOut ? 'timeout' : 'network';
-      throw ne;
-    }
-    clearTimeout(timer);
-    var j = null;
-    try { j = JSON.parse(text); } catch (e) {}
-    if (!j || typeof j !== 'object') {
-      var je = new Error('后端返回异常（HTTP ' + resp.status + '）');
-      je.kind = 'json';
-      throw je;
-    }
-    if (j.code !== 0) {
-      var ae = new Error(j.msg || ('请求失败（code ' + j.code + '）'));
-      ae.kind = 'api';
-      ae.code = j.code;
-      throw ae;
-    }
-    return j.data;
-  }
-
-  async function testPing() {
-    var headers = {};
-    if (CFG.token) headers['X-Access-Token'] = CFG.token;
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, 8000);
-    try {
-      var r = await fetch(apiUrl('/ping?t=' + Date.now()), { headers: headers, cache: 'no-store', signal: ctrl.signal });
-      var t = await r.text();
-      clearTimeout(timer);
-      if (r.ok && /ok/i.test(t.slice(0, 20))) return { ok: true };
-      var msg = '';
-      try { msg = JSON.parse(t).msg || ''; } catch (e) {}
-      if (r.status === 401) return { ok: false, msg: msg || '访问口令不正确或未填写' };
-      return { ok: false, msg: 'HTTP ' + r.status + (msg ? ' · ' + msg : '') };
-    } catch (e) {
-      clearTimeout(timer);
-      if (location.protocol === 'file:') return { ok: false, msg: '请填写已部署的 Pages 地址' };
-      return { ok: false, msg: '无法连接' };
-    }
-  }
-
-  /* ================= 轻量 UI ================= */
-  var toastTimer = null;
-  function toast(msg) {
-    var el = $('toast');
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
-  }
-
-  function setConn(kind, text) {
-    $('conn').className = 'conn' + (kind ? ' ' + kind : '');
-    $('connText').textContent = text;
-  }
-
-  var bannerRetry = null;
-  function showBanner(msg, type, retryFn) {
-    bannerRetry = retryFn || null;
-    var el = $('banner');
-    el.className = 'banner' + (type === 'warn' ? ' warn' : '');
-    el.innerHTML = '<div class="grow">' + esc(msg) + '</div>' +
-      (retryFn ? '<button type="button" data-act="retry">重试</button>' : '') +
-      '<button type="button" data-act="open-cfg">设置</button>';
-    el.hidden = false;
-  }
-  function hideBanner() { $('banner').hidden = true; bannerRetry = null; }
-
-  function setResult(kind, html) {
-    var el = $('result');
-    if (!kind) { el.hidden = true; el.innerHTML = ''; return; }
-    el.className = 'result ' + kind;
-    el.innerHTML = html;
-    el.hidden = false;
-  }
-
-  var confirmResolve = null;
-  function confirmDialog(o) {
-    return new Promise(function (resolve) {
-      confirmResolve = resolve;
-      $('cfTitle').textContent = o.title || '确认';
-      $('cfText').textContent = o.text || '';
-      var ok = $('cfOk');
-      ok.textContent = o.okText || '确定';
-      ok.className = 'btn-primary' + (o.danger ? ' btn-danger' : '');
-      $('mask').hidden = false;
-      ok.focus();
-    });
-  }
-  function closeConfirm(val) {
-    $('mask').hidden = true;
-    if (confirmResolve) { var r = confirmResolve; confirmResolve = null; r(val); }
-  }
-
-  /* ================= 状态 ================= */
-  var state = {
-    initialItems: [],
-    kinds: [],
-    total: 0,
-    optionMap: new Map(),
-    selected: null,
-    costTouched: false,
-    submitting: false,
-    searchSeq: 0,
-    loadSeq: 0
-  };
-
-  function saveLast() {
-    if (!state.selected) { try { localStorage.removeItem(LAST_KEY); } catch (e) {} return; }
-    try { localStorage.setItem(LAST_KEY, JSON.stringify(state.selected)); } catch (e) {}
-  }
-  function restoreLast() {
-    try {
-      var o = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
-      if (o && typeof o === 'object' && o.kind_id != null) state.selected = o;
-    } catch (e) {}
-  }
-
-  function mergeKind(a, b) {
-    var out = Object.assign({}, a || {});
-    if (b && typeof b === 'object') {
-      for (var k in b) { if (b[k] !== undefined && b[k] !== null) out[k] = b[k]; }
-    }
-    return out;
-  }
-
-  /* ================= 卡种选择 ================= */
-  function renderKindOptions(items) {
-    var sel = $('kSelect');
-    sel.innerHTML = '';
-    var map = new Map();
-    (items || []).forEach(function (k) {
-      if (k && k.kind_id != null) map.set(String(k.kind_id), k);
-    });
-    if (state.selected && state.selected.kind_id != null && !map.has(String(state.selected.kind_id))) {
-      map.set(String(state.selected.kind_id), state.selected);
-    }
-    state.optionMap = map;
-
-    var ph = document.createElement('option');
-    ph.value = '';
-    ph.textContent = '请选择卡种';
-    sel.appendChild(ph);
-
-    map.forEach(function (k, id) {
-      var o = document.createElement('option');
-      o.value = id;
-      o.textContent = (k.kind_name || '未命名卡种') + '（库存 ' + (k.stock != null ? k.stock : '-') + '）';
-      sel.appendChild(o);
-    });
-
-    if (state.selected && map.has(String(state.selected.kind_id))) sel.value = String(state.selected.kind_id);
-    else sel.value = '';
-  }
-
-  function setKindNote(keyword) {
-    var loaded = state.initialItems.length;
-    if (keyword) { $('kindNote').textContent = state.kinds.length + ' 个'; return; }
-    $('kindNote').textContent = '共 ' + (state.total || loaded) + ' 个';
-  }
-
-  function renderSelected() {
-    var k = state.selected;
-    $('selCard').hidden = !k;
-    if (!k) return;
-    $('selName').textContent = k.kind_name || '未命名卡种';
-    $('selId').textContent = 'ID ' + k.kind_id;
-    var stock = k.stock;
-    var stockEl = $('selStock');
-    stockEl.textContent = stock != null ? stock : '-';
-    stockEl.className = (Number(stock) <= 0) ? 'zero' : '';
-    $('selSold').textContent = k.sold != null ? k.sold : '-';
-    $('selCost').textContent = yuanText(k.cost);
-  }
-
-  function resetCostFor(k) {
-    var c = parseFloat(k && k.cost);
-    var v = (isFinite(c) && c > 0) ? c : 1;
-    $('cost').value = v.toFixed(2);
-    state.costTouched = false;
-    updateCostFen();
-  }
-
-  function updateCostFen() {
-    var v = parseFloat($('cost').value);
-    var fen = (isFinite(v) && v >= 0) ? Math.round(v * 100) : 0;
-    $('costFen').textContent = String(fen);
-  }
-
-  function selectKind(k) {
-    if (!k) {
-      state.selected = null;
-      saveLast(); renderSelected(); syncSubmit();
-      return;
-    }
-    state.selected = Object.assign({}, k);
-    resetCostFor(k);
-    saveLast(); renderSelected(); syncSubmit();
-  }
-
-  async function refreshSelectedInfo(force) {
-    var sel = state.selected;
-    if (!sel || sel.kind_id == null) return;
-    var id = String(sel.kind_id);
-    try {
-      var d = await api('/api/open/kami/kind/info', { kind_id: Number(sel.kind_id) }, { force: !!force });
-      if (!d || !state.selected || String(state.selected.kind_id) !== id) return;
-      state.selected = mergeKind(state.selected, d);
-      saveLast();
-      renderSelected();
-      if (state.optionMap && state.optionMap.get(id)) {
-        var optObj = state.optionMap.get(id);
-        optObj.stock = state.selected.stock;
-        var opts = $('kSelect').querySelectorAll('option');
-        for (var i = 0; i < opts.length; i++) {
-          if (opts[i].value === id) {
-            opts[i].textContent = (state.selected.kind_name || '未命名卡种') + '（库存 ' + (state.selected.stock != null ? state.selected.stock : '-') + '）';
-            break;
-          }
-        }
-      }
-    } catch (e) {
-      if (force) setResult('err', '已提交，但刷新库存失败：' + esc(e.message));
-    }
-  }
-
-  /* ================= 卡种加载与搜索 ================= */
-  async function loadKinds() {
-    var seq = ++state.loadSeq;
-    var keyword = $('kSearch').value.trim();
-    setConn('busy', '加载中');
-    $('btnReload').textContent = '…';
-    try {
-      var data = await api('/api/open/kami/kind/list', { page_no: 1, page_size: KIND_PAGE_SIZE });
-      if (seq !== state.loadSeq) return;
-      var list = (data && Array.isArray(data.list)) ? data.list : [];
-      state.initialItems = list;
-      state.total = (data && typeof data.count === 'number') ? data.count : list.length;
-      if (state.selected) {
-        var hit = null;
-        for (var i = 0; i < list.length; i++) { if (String(list[i].kind_id) === String(state.selected.kind_id)) { hit = list[i]; break; } }
-        if (hit) { state.selected = mergeKind(state.selected, hit); saveLast(); }
-      }
-      if (keyword) {
-        await serverSearchKinds(keyword);
-      } else {
-        state.kinds = list.slice();
-        renderKindOptions(state.kinds);
-      }
-      renderSelected();
-      if (!keyword) setKindNote();
-      setConn('ok', '已连接');
-      hideBanner();
-      $('btnReload').textContent = '刷新';
-      syncSubmit();
-      if (state.selected && !state.initialItems.some(function (k) { return String(k.kind_id) === String(state.selected.kind_id); })) {
-        refreshSelectedInfo(false);
-      }
-    } catch (e) {
-      if (seq !== state.loadSeq) return;
-      $('btnReload').textContent = '刷新';
-      setConn('err', '未连接');
-      renderKindOptions(state.kinds);
-      showBanner(e.message + (e.code === 401 ? '，请在设置里填写访问口令' : ''), 'err', loadKinds);
-    }
-  }
-
-  var searchTimer = null;
-  async function serverSearchKinds(keyword) {
-    var seq = ++state.searchSeq;
-    try {
-      var data = await api('/api/open/kami/kind/list', { page_no: 1, page_size: KIND_PAGE_SIZE, kind_name: keyword });
-      if (seq !== state.searchSeq) return;
-      var list = (data && Array.isArray(data.list)) ? data.list : [];
-      if (list.length) {
-        state.kinds = list;
-        renderKindOptions(state.kinds);
-      } else if (!state.kinds.length) {
-        renderKindOptions([]);
-      }
-      setKindNote(keyword);
-      setConn('ok', '已连接');
-    } catch (e) {
-      if (seq !== state.searchSeq) return;
-      if (e.code === 401) { setConn('err', '未连接'); showBanner(e.message, 'err', function () { serverSearchKinds(keyword); }); }
-    }
-  }
-
-  $('kSearch').addEventListener('input', function () {
-    var kw = this.value.trim();
-    clearTimeout(searchTimer);
-    if (!kw) {
-      state.searchSeq++;
-      state.kinds = state.initialItems.slice();
-      renderKindOptions(state.kinds);
-      setKindNote();
-      return;
-    }
-    var low = kw.toLowerCase();
-    var local = state.initialItems.filter(function (k) {
-      return String(k.kind_name || '').toLowerCase().indexOf(low) !== -1 || String(k.kind_id).indexOf(kw) !== -1;
-    });
-    if (local.length) { state.kinds = local; renderKindOptions(local); }
-    setKindNote(kw);
-    searchTimer = setTimeout(function () { serverSearchKinds(kw); }, 350);
-  });
-
-  $('kSelect').addEventListener('change', function () {
-    var id = this.value;
-    if (!id) { selectKind(null); return; }
-    var k = state.optionMap.get(String(id));
-    if (k) selectKind(k);
-  });
-
-  $('btnReload').addEventListener('click', function () {
-    loadKinds().finally(function () { $('btnReload').textContent = '刷新'; });
-  });
-
-  /* ================= 卡密解析与计数 ================= */
-  function parseCards() {
-    var raw = $('cards').value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-    var seen = new Set();
-    var uniq = [];
-    for (var i = 0; i < raw.length; i++) {
-      if (!seen.has(raw[i])) { seen.add(raw[i]); uniq.push(raw[i]); }
-    }
-    return { raw: raw, uniq: uniq, dup: raw.length - uniq.length };
-  }
-
-  function updateLineInfo() {
-    var p = parseCards();
-    var el = $('lineInfo');
-    if (!p.raw.length) {
-      el.textContent = '0 条';
-      el.className = 'line-info';
-    } else {
-      el.textContent = p.uniq.length + ' 条' + (p.dup > 0 ? ' · 去重 ' + p.dup : '');
-      el.className = 'line-info' + (p.dup > 0 ? ' warn' : '');
-    }
-    syncSubmit();
-  }
-
-  function costValid() {
-    var s = $('cost').value.trim();
-    var v = parseFloat(s);
-    return s !== '' && isFinite(v) && v >= 0;
-  }
-
-  function syncSubmit() {
-    var btn = $('btnSubmit');
-    if (state.submitting) { btn.disabled = true; return; }
-    var p = parseCards();
-    var ready = !!(state.selected && p.uniq.length > 0 && costValid());
-    btn.disabled = !ready;
-    btn.textContent = p.uniq.length > 0 ? ('提交添加（' + p.uniq.length + ' 条）') : '提交添加';
-  }
-
-  $('cards').addEventListener('input', updateLineInfo);
-  $('btnClearCards').addEventListener('click', function () {
-    $('cards').value = '';
-    updateLineInfo();
-    $('cards').focus();
-  });
-  $('cost').addEventListener('input', function () { state.costTouched = true; updateCostFen(); syncSubmit(); });
-
-  /* ================= 提交 ================= */
-  async function doSubmit() {
-    if (state.submitting) return;
-    var p = parseCards();
-    if (!state.selected) { toast('请先选择卡种'); $('kSelect').focus(); return; }
-    if (!p.uniq.length) { toast('请粘贴卡密'); $('cards').focus(); return; }
-    if (!costValid()) { toast('请填写正确的成本'); $('cost').focus(); return; }
-    var kindName = state.selected.kind_name || ('ID ' + state.selected.kind_id);
-    var cv = parseFloat($('cost').value.trim());
-    var fen = Math.round(cv * 100);
-    var isCover = $('optCover').checked;
-    var isPriority = $('optPriority').checked;
-
-    if (p.uniq.length > 500) {
-      var okBig = await confirmDialog({
-        title: '批量提交确认',
-        text: '将一次提交 ' + p.uniq.length + ' 条卡密到「' + kindName + '」' + (p.dup ? '（重复 ' + p.dup + ' 条已合并）' : '') + '，确定继续？',
-        okText: '继续提交（' + p.uniq.length + ' 条）'
-      });
-      if (!okBig) return;
-    }
-    if (isCover) {
-      var okCover = await confirmDialog({
-        title: '覆盖现有库存？',
-        text: '已勾选「覆盖现有库存」，可能覆盖「' + kindName + '」已有的卡密记录。确定提交这 ' + p.uniq.length + ' 条？',
-        okText: '确认覆盖并提交',
-        danger: true
-      });
-      if (!okCover) return;
-    }
-
-    state.submitting = true;
-    state.costTouched = true;
-    setResult('');
-    var btn = $('btnSubmit');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spin"></span><span id="btnSubmitText">提交中…</span>';
-    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    var timer = setInterval(function () {
-      var el = $('btnSubmitText');
-      if (el) {
-        var now = (window.performance && performance.now) ? performance.now() : Date.now();
-        el.textContent = '提交中 ' + ((now - t0) / 1000).toFixed(1) + 's';
-      }
-    }, 200);
-
-    var payload = {
-      kind_id: Number(state.selected.kind_id),
-      cost: fen,
-      is_cover: isCover,
-      is_repeat: true,
-      is_priority: isPriority,
-      cards: p.uniq.map(function (l) { return { card_no: '', card_pwd: l }; })
+  /* 全局刷新 */
+  const refreshBtn = document.getElementById('globalRefresh');
+  let refreshTimer = null, refreshStart = 0;
+  refreshBtn.addEventListener('click', function () {
+    if (refreshBtn.disabled) return;
+    refreshStart = performance.now ? performance.now() : Date.now();
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('is-loading');
+    const tick = function () {
+      const el = ((performance.now ? performance.now() : Date.now()) - refreshStart) / 1000;
+      refreshBtn.innerHTML = '<span class="spinner"></span>' + el.toFixed(1) + 's';
     };
+    tick();
+    refreshTimer = setInterval(tick, 200);
+    Promise.resolve(XGJ.Pages.kami.refresh()).finally(function () {
+      clearInterval(refreshTimer); refreshTimer = null;
+      refreshBtn.disabled = false;
+      refreshBtn.classList.remove('is-loading');
+      refreshBtn.innerHTML = U.icon('refresh') + '<span>刷新</span>';
+    });
+  });
 
+  /* 加库存 */
+  document.getElementById('addStockBtn').addEventListener('click', function () {
+    XGJ.Pages.kami.openAddStock();
+  });
+
+  /* 设置：访问口令 / 中转地址 / 测试连接 */
+  function cacheStats() {
+    let count = 0, chars = 0;
     try {
-      await api('/api/open/kami/storage/create', payload, { timeout: 60000 });
-      clearInterval(timer);
-      var ms = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
-      state.submitting = false;
-      $('cards').value = '';
-      updateLineInfo();
-      setResult('ok', '已添加 <b>' + p.uniq.length + '</b> 条到「' + esc(kindName) + '」' +
-        (p.dup ? '（合并重复 ' + p.dup + ' 条）' : '') +
-        ' · 成本 ' + yuanText(cv) + ' · 耗时 ' + (ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : Math.round(ms) + 'ms'));
-      pushHist({ at: Date.now(), kind_id: state.selected.kind_id, kind_name: kindName, count: p.uniq.length, cost: cv });
-      toast('添加成功：' + p.uniq.length + ' 条');
-      await refreshSelectedInfo(true);
-    } catch (e) {
-      clearInterval(timer);
-      state.submitting = false;
-      setResult('err', '添加失败：' + esc(e.message) + (e.code === 401 ? '（请在设置里填写访问口令）' : '') + '<br>已保留输入框中的 ' + p.uniq.length + ' 条卡密。');
-      if (e.code === 401) setConn('err', '未连接');
-    }
-    syncSubmit();
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.indexOf('xgj:v1:') === 0) { count++; chars += (sessionStorage.getItem(k) || '').length; }
+      }
+    } catch (e) {}
+    return { count: count, kb: Math.round(chars / 1024) };
   }
-  $('btnSubmit').addEventListener('click', doSubmit);
-
-  /* ================= 最近提交 ================= */
-  function loadHist() {
-    try {
-      var arr = JSON.parse(localStorage.getItem(HIST_KEY) || '[]');
-      return Array.isArray(arr) ? arr : [];
-    } catch (e) { return []; }
+  function openSettings() {
+    const cfg = Config.get(), esc = U.esc, stats = cacheStats();
+    const modal = Modal.open({
+      title: '连接设置',
+      size: 'sm',
+      body:
+        '<div class="field"><label for="setWorker">中转地址</label>' +
+          '<input class="input" id="setWorker" type="url" value="' + esc(cfg.workerUrl) + '" placeholder="留空 = 当前站点" spellcheck="false">' +
+        '</div>' +
+        '<div class="field" style="margin-top:12px"><label for="setToken">访问口令</label>' +
+          '<input class="input" id="setToken" type="password" value="' + esc(cfg.accessToken) + '" placeholder="与服务端 ACCESS_TOKEN 一致，未设置则留空" autocomplete="off" spellcheck="false">' +
+        '</div>' +
+        '<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="test">' + U.icon('bolt') + '测试连接</button>' +
+          '<span class="toolbar-note" id="setTestResult"></span>' +
+        '</div>' +
+        '<div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-act="clear">' + U.icon('trash') + '清空本地缓存</button>' +
+          '<span class="toolbar-note" id="setCacheInfo">当前会话缓存 ' + stats.count + ' 项，约 ' + stats.kb + ' KB</span>' +
+        '</div>',
+      footer:
+        '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-act="save">' + U.icon('check') + '保存</button>',
+      onMount: function (c) {
+        const result = c.body.querySelector('#setTestResult');
+        c.foot.querySelector('[data-act="cancel"]').addEventListener('click', () => c.requestClose('cancel'));
+        c.body.querySelector('[data-act="test"]').addEventListener('click', async function () {
+          const oldWorker = cfg.workerUrl, oldToken = cfg.accessToken;
+          Config.set({
+            workerUrl: c.body.querySelector('#setWorker').value.trim().replace(/\/+$/, ''),
+            accessToken: c.body.querySelector('#setToken').value.trim()
+          });
+          result.style.color = 'var(--text-3)'; result.textContent = '测试中…';
+          try {
+            const ms = await Api.ping();
+            result.style.color = 'var(--green)';
+            result.textContent = '连接成功 · ' + U.ms(ms);
+          } catch (e) {
+            result.style.color = 'var(--red)';
+            result.textContent = '连接失败：' + Api.message(e);
+          }
+          Config.set({ workerUrl: oldWorker, accessToken: oldToken });
+        });
+        c.body.querySelector('[data-act="clear"]').addEventListener('click', function () {
+          U.Cache.clearAll();
+          const s = cacheStats();
+          c.body.querySelector('#setCacheInfo').textContent = '当前会话缓存 ' + s.count + ' 项，约 ' + s.kb + ' KB';
+          Toast.success('本地缓存已清空');
+        });
+        c.foot.querySelector('[data-act="save"]').addEventListener('click', function () {
+          Config.set({
+            workerUrl: c.body.querySelector('#setWorker').value.trim().replace(/\/+$/, ''),
+            accessToken: c.body.querySelector('#setToken').value.trim()
+          });
+          c.close('save');
+          Toast.success('设置已保存');
+          XGJ.Pages.kami.refresh();
+        });
+      }
+    });
+    return modal;
   }
-  function pushHist(item) {
-    var arr = loadHist();
-    arr.unshift(item);
-    if (arr.length > HIST_MAX) arr.length = HIST_MAX;
-    try { localStorage.setItem(HIST_KEY, JSON.stringify(arr)); } catch (e) {}
-    renderHist();
-  }
-  function renderHist() {
-    var arr = loadHist();
-    $('histCard').hidden = !arr.length;
-    if (!arr.length) return;
-    $('histList').innerHTML = arr.map(function (h) {
-      return '<div class="hist-row">' +
-        '<span class="hist-time">' + esc(fmtTime(h.at)) + '</span>' +
-        '<span class="hist-name">' + esc(h.kind_name || ('ID ' + h.kind_id)) + '</span>' +
-        '<span class="hist-num">+' + esc(h.count) + '</span>' +
-        '<span class="hist-cost">' + esc(yuanText(h.cost)) + '/张</span>' +
-      '</div>';
-    }).join('');
-  }
-  $('histClear').addEventListener('click', function () {
-    try { localStorage.removeItem(HIST_KEY); } catch (e) {}
-    renderHist();
-  });
-
-  /* ================= 横幅 / 设置 ================= */
-  $('banner').addEventListener('click', function (e) {
-    var btn = e.target.closest('button[data-act]');
-    if (!btn) return;
-    if (btn.dataset.act === 'open-cfg') openCfg();
-    else if (btn.dataset.act === 'retry' && bannerRetry) bannerRetry();
-  });
-
-  function openCfg() {
-    $('cfgPanel').hidden = false;
-    $('cfgBase').value = CFG.base;
-    $('cfgToken').value = CFG.token;
-    $('cfgResult').textContent = '';
-    $('cfgResult').className = 'cfg-result';
-    $('cfgBase').focus();
-  }
-  $('btnCfg').addEventListener('click', function () {
-    if ($('cfgPanel').hidden) openCfg(); else $('cfgPanel').hidden = true;
-  });
-  $('cfgCancel').addEventListener('click', function () { $('cfgPanel').hidden = true; });
-
-  $('cfgSave').addEventListener('click', async function () {
-    var res = $('cfgResult');
-    var base = $('cfgBase').value.trim().replace(/\/+$/, '');
-    if (base && !/^https?:\/\//i.test(base)) {
-      res.className = 'cfg-result err';
-      res.textContent = '地址需以 http:// 或 https:// 开头';
-      return;
-    }
-    CFG.base = base;
-    CFG.token = $('cfgToken').value.trim();
-    try { localStorage.setItem(CFG_KEY, JSON.stringify(CFG)); } catch (e) {}
-    res.className = 'cfg-result';
-    res.textContent = '测试中…';
-    var r = await testPing();
-    if (r.ok) {
-      res.className = 'cfg-result ok';
-      res.textContent = '连接成功';
-      setTimeout(function () { $('cfgPanel').hidden = true; }, 400);
-      loadKinds();
-    } else {
-      res.className = 'cfg-result err';
-      res.textContent = '连接失败：' + r.msg;
-      setConn('err', '未连接');
-    }
-  });
-
-  /* ================= 确认弹窗 ================= */
-  $('cfOk').addEventListener('click', function () { closeConfirm(true); });
-  $('cfCancel').addEventListener('click', function () { closeConfirm(false); });
-  $('mask').addEventListener('click', function (e) { if (e.target === this) closeConfirm(false); });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('mask').hidden) closeConfirm(false);
-  });
-
-  /* ================= 启动 ================= */
-  restoreLast();
-  renderSelected();
-  if (state.selected) resetCostFor(state.selected);
-  updateCostFen();
-  updateLineInfo();
-  renderHist();
-  loadKinds();
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+  document.getElementById('latencyPill').addEventListener('click', openSettings);
 })();
 </script>
 </body>
