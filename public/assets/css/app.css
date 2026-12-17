@@ -1950,3 +1950,52 @@ kbd {
   .palette-list { max-height: 58vh; }
   .btn-primary:hover, .btn-ghost:hover { transform: none; }
 }
+
+/* =========================================================
+   新接入接口组件：订单操作 / 收件信息 / 订单卡密 / 发货 / 改库存
+   ========================================================= */
+.o-detail .o-extra-slot,
+.o-detail .o-ops { grid-column: 1 / -1; }
+.o-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.o-extra.o-extra-load { font-size: 12px; color: var(--text-3); padding: 6px 0 2px; }
+.o-extra.o-extra-err { font-size: 12px; color: var(--red); padding: 6px 0 2px; }
+.o-extra .kv-grid { width: 100%; }
+.o-ops { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 10px; margin-top: 0; border-bottom: .5px dashed var(--border); }
+.o-ops .btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+@media (max-width: 640px) {
+  .o-ops .btn { flex: 1 1 calc(50% - 4px); justify-content: center; }
+}
+
+/* 订单卡密弹窗 */
+.o-kam-loading { display: flex; align-items: center; gap: 10px; padding: 22px 4px; font-size: 13px; color: var(--text-3); }
+.o-kam-list { display: flex; flex-direction: column; gap: 10px; }
+.o-kam-item { border: .5px solid var(--border); border-radius: 14px; padding: 10px 12px; background: rgba(255, 255, 255, .6); }
+.o-kam-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.o-kam-idx { font-size: 12px; font-weight: 700; color: var(--brand-600); }
+.o-kam-cost { font-size: 11.5px; color: var(--text-3); margin-right: auto; }
+.o-kam-head .btn { height: 26px; padding: 0 9px; font-size: 12px; }
+.o-kam-row { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.o-kam-k { flex: 0 0 34px; font-size: 11.5px; color: var(--text-3); padding-top: 4px; }
+.o-kam-row code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12.5px; color: var(--text); background: rgba(15, 23, 42, .04); padding: 4px 8px; border-radius: 8px; word-break: break-all; white-space: pre-wrap; }
+
+/* 发货弹窗寄件人折叠区 */
+.ship-more { margin-top: 12px; border: .5px solid var(--border); border-radius: 12px; padding: 0 12px; background: rgba(255, 255, 255, .45); }
+.ship-more > summary { cursor: pointer; padding: 10px 0; font-size: 12.5px; font-weight: 600; color: var(--text-2); list-style: none; }
+.ship-more > summary::-webkit-details-marker { display: none; }
+.ship-more > summary::before { content: "＋ "; color: var(--brand-600); }
+.ship-more[open] > summary::before { content: "－ "; }
+.ship-more .form-grid { padding: 2px 0 12px; }
+
+/* 无需物流 radio */
+.radio-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.radio-row { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: .5px solid var(--border); border-radius: 13px; background: rgba(255, 255, 255, .55); cursor: pointer; }
+.radio-row input { margin-top: 3px; accent-color: var(--brand); width: 16px; height: 16px; }
+.radio-row b { display: block; font-size: 13.5px; font-weight: 600; }
+.radio-row small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-3); }
+
+/* 编辑库存弹窗 */
+.stock-edit-head, .stock-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 10px; align-items: center; }
+.stock-edit-head { font-size: 11.5px; color: var(--text-3); padding: 0 2px 6px; }
+.stock-edit-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; max-height: 320px; overflow-y: auto; }
+.stock-edit-row .input { height: 38px; text-align: center; font-variant-numeric: tabular-nums; }
+.stock-edit-name { font-size: 12.5px; color: var(--text); line-height: 1.4; word-break: break-word; }
