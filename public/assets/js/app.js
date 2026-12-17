@@ -17,6 +17,176 @@
   let refreshTimer = null;
   let refreshStart = 0;
 
+  /* ================= 顶部进度条 ================= */
+  let tpEl = null, tpTimer = null, tpPending = false;
+  function tpStart() {
+    if (!tpEl) { tpEl = document.createElement('div'); tpEl.className = 'top-progress'; document.body.appendChild(tpEl); }
+    clearTimeout(tpTimer);
+    tpPending = true;
+    tpEl.classList.add('is-on');
+  }
+  function tpDone(delay) {
+    tpPending = false;
+    clearTimeout(tpTimer);
+    tpTimer = setTimeout(function () { if (tpEl) tpEl.classList.remove('is-on'); }, delay == null ? 220 : delay);
+  }
+
+  /* ================= 命令面板（Ctrl / ⌘ + K） ================= */
+  const Palette = (function () {
+    let overlay = null, input = null, list = null, flat = [], active = 0, opened = false, lastFocus = null;
+
+    function buildEntries() {
+      const cur = current ? current.key : '';
+      const pages = [
+        { key: 'products', icon: 'box2', title: '商品管理', sub: '商品上下架、改价改库存、多规格维护', kw: 'products shangpin goods' },
+        { key: 'orders', icon: 'receipt', title: '订单管理', sub: '订单查询、状态筛选与详情查看', kw: 'orders dingdan' },
+        { key: 'refunds', icon: 'refund', title: '售后管理', sub: '退款 / 退货申请处理与进度跟踪', kw: 'refunds shouhou tuikuan' },
+        { key: 'kami', icon: 'ticket', title: '卡密管理', sub: '卡种维护、批量添加卡密库存与分类管理', kw: 'kami kucun stock' },
+        { key: 'diag', icon: 'activity', title: '网络诊断', sub: '测出链路、中转服务还是接口在慢', kw: 'diag zhenduan wangluo' }
+      ];
+      const out = pages.map(function (p) {
+        return { group: '页面', icon: p.icon, title: p.title, sub: p.sub, kw: p.kw, cur: p.key === cur, run: function () { location.hash = '#/' + p.key; } };
+      });
+      out.push({ group: '操作', icon: 'refresh', title: '刷新当前页', sub: '强制回源刷新当前页面数据', kw: 'refresh shuaxin', run: function () { refreshCurrent(); } });
+      out.push({ group: '操作', icon: 'settings', title: '系统设置', sub: '请求方式、访问口令、分页与缓存', kw: 'settings shezhi config', run: function () { openSettings(); } });
+      out.push({ group: '操作', icon: 'plus', title: '快速添加卡密库存', sub: '打开独立的卡密管理页', kw: 'stock add kami jia kucun', run: function () { location.href = 'stock.html'; } });
+      return out;
+    }
+
+    function ensureDom() {
+      if (overlay) return;
+      overlay = document.createElement('div');
+      overlay.className = 'palette-overlay';
+      overlay.innerHTML =
+        '<div class="palette" role="dialog" aria-modal="true" aria-label="快速跳转">' +
+          '<div class="palette-input-row">' + U.icon('search') +
+            '<input class="palette-input" type="text" placeholder="搜索页面或操作…" autocomplete="off" spellcheck="false" aria-label="搜索页面或操作">' +
+            '<kbd>Esc</kbd>' +
+          '</div>' +
+          '<div class="palette-list" role="listbox"></div>' +
+          '<div class="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>↵</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div>' +
+        '</div>';
+      document.body.appendChild(overlay);
+      input = overlay.querySelector('.palette-input');
+      list = overlay.querySelector('.palette-list');
+      input.addEventListener('input', function () { active = 0; paint(); });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+        else if (e.key === 'Enter') { e.preventDefault(); runActive(); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(); }
+        else if (e.key === 'Tab') { e.preventDefault(); }
+      });
+      overlay.addEventListener('mousedown', function (e) { if (e.target === overlay) close(); });
+      list.addEventListener('mousemove', function (e) {
+        const el = e.target.closest('.palette-item');
+        if (!el) return;
+        const i = parseInt(el.dataset.idx, 10);
+        if (isFinite(i) && i !== active) { active = i; paintActive(); }
+      });
+      list.addEventListener('click', function (e) {
+        const el = e.target.closest('.palette-item');
+        if (!el) return;
+        const i = parseInt(el.dataset.idx, 10);
+        if (isFinite(i) && flat[i]) {
+          const fn = flat[i].run;
+          close(function () { try { fn(); } catch (err) { console.error(err); } });
+        }
+      });
+    }
+
+    function paint() {
+      const q = String(input.value || '').trim().toLowerCase();
+      const parts = q ? q.split(/\s+/) : [];
+      const all = buildEntries();
+      flat = all.filter(function (it) {
+        if (!parts.length) return true;
+        const hay = (it.title + ' ' + it.sub + ' ' + it.kw + ' ' + it.group).toLowerCase();
+        return parts.every(function (p) { return hay.indexOf(p) !== -1; });
+      });
+      if (active >= flat.length) active = flat.length ? flat.length - 1 : 0;
+      if (active < 0) active = 0;
+      if (!flat.length) {
+        list.innerHTML = '<div class="palette-empty">没有匹配的页面或操作<br>试试「商品 / 订单 / 卡密 / 设置 / 刷新」</div>';
+        return;
+      }
+      let html = '', lastGroup = '';
+      flat.forEach(function (it, idx) {
+        if (it.group !== lastGroup) { html += '<div class="palette-group">' + it.group + '</div>'; lastGroup = it.group; }
+        html += '<button type="button" class="palette-item' + (idx === active ? ' is-active' : '') + '" role="option" data-idx="' + idx + '">' +
+          '<span class="p-ico">' + U.icon(it.icon) + '</span>' +
+          '<span class="p-text"><span class="p-title">' + U.esc(it.title) + '</span><span class="p-sub">' + U.esc(it.sub) + '</span></span>' +
+          (it.cur ? '<span class="p-key">当前</span>' : '') +
+        '</button>';
+      });
+      list.innerHTML = html;
+      paintActive();
+    }
+
+    function paintActive() {
+      const els = list.querySelectorAll('.palette-item');
+      for (let i = 0; i < els.length; i++) els[i].classList.toggle('is-active', Number(els[i].dataset.idx) === active);
+      const cur = list.querySelector('.palette-item.is-active');
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    }
+
+    function move(d) {
+      if (!flat.length) return;
+      active = (active + d + flat.length) % flat.length;
+      paintActive();
+    }
+
+    function runActive() {
+      const it = flat[active];
+      if (!it) return;
+      const fn = it.run;
+      close(function () { try { fn(); } catch (e) { console.error(e); } });
+    }
+
+    function open() {
+      ensureDom();
+      if (opened) { try { input.focus({ preventScroll: true }); } catch (e) {} return; }
+      opened = true;
+      lastFocus = document.activeElement;
+      input.value = '';
+      active = 0;
+      document.documentElement.classList.add('no-scroll');
+      paint();
+      requestAnimationFrame(function () { if (overlay) overlay.classList.add('is-open'); });
+      setTimeout(function () { try { input.focus({ preventScroll: true }); } catch (e) {} }, 30);
+    }
+
+    function close(after) {
+      if (!opened) { if (after) after(); return; }
+      opened = false;
+      if (overlay) overlay.classList.remove('is-open');
+      document.documentElement.classList.remove('no-scroll');
+      const focusEl = lastFocus;
+      lastFocus = null;
+      setTimeout(function () {
+        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        overlay = null; input = null; list = null;
+        if (after) { after(); return; }
+        if (focusEl && focusEl.isConnected && typeof focusEl.focus === 'function') {
+          try { focusEl.focus({ preventScroll: true }); } catch (e) {}
+        }
+      }, 180);
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        if (opened) close(); else open();
+      }
+    });
+
+    return {
+      open: open,
+      close: close,
+      toggle: function () { if (opened) close(); else open(); }
+    };
+  })();
+
   /* ================= 图标注入 & 店铺信息 ================= */
   function injectIcons() {
     U.$$('[data-ico]').forEach(el => { el.innerHTML = U.icon(el.dataset.ico); });
@@ -83,6 +253,7 @@
     if (!current || !current.def || typeof current.def.refresh !== 'function') return;
     refreshBusy = true;
     setRefreshBusy(true);
+    tpStart();
     try {
       await current.def.refresh();
     } catch (e) {
@@ -90,6 +261,7 @@
     } finally {
       refreshBusy = false;
       setRefreshBusy(false);
+      tpDone(80);
     }
   }
 
@@ -111,6 +283,7 @@
     }
     const def = X.Pages[key];
     if (!def) { location.hash = '#/products'; return; }
+    tpStart();
     const view = document.getElementById('view');
     view.innerHTML = '';
     const el = document.createElement('div');
@@ -131,6 +304,7 @@
       view.innerHTML = UI.errorBox('页面初始化失败：' + (e && e.message || e));
     }
     window.scrollTo(0, 0);
+    setTimeout(function () { if (tpPending) tpDone(0); }, 420);
   }
 
   /* ================= 设置 ================= */
@@ -370,6 +544,27 @@
     return modal;
   }
 
+  /* ================= 回到顶部 ================= */
+  function initBackTop() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'back-top';
+    btn.setAttribute('aria-label', '回到顶部');
+    btn.title = '回到顶部';
+    btn.innerHTML = U.icon('chevU');
+    document.body.appendChild(btn);
+    let raf = 0;
+    function sync() {
+      raf = 0;
+      const y = window.scrollY || window.pageYOffset || 0;
+      btn.classList.toggle('is-show', y > 420);
+    }
+    window.addEventListener('scroll', function () { if (!raf) raf = requestAnimationFrame(sync); }, { passive: true });
+    btn.addEventListener('click', function () {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    });
+  }
+
   /* ================= 启动 ================= */
   function boot() {
     injectIcons();
@@ -388,7 +583,13 @@
     const sideSettings = document.getElementById('sideSettings');
     if (sideSettings) sideSettings.addEventListener('click', openSettings);
 
-    Api.subscribe(function (entry) { updatePill(entry); });
+    const cmdBtn = document.getElementById('cmdBtn');
+    if (cmdBtn) cmdBtn.addEventListener('click', function () { Palette.open(); });
+    const sideCmd = document.getElementById('sideCmd');
+    if (sideCmd) sideCmd.addEventListener('click', function () { Palette.open(); });
+    initBackTop();
+
+    Api.subscribe(function (entry) { if (tpPending) tpDone(140); updatePill(entry); });
     updatePill(Api.latest());
 
     // 顶栏「最近接口」在未测速页也应立即有值：仅读取日志，不额外发请求
