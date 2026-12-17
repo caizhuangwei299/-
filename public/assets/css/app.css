@@ -1999,3 +1999,42 @@ kbd {
 .stock-edit-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; max-height: 320px; overflow-y: auto; }
 .stock-edit-row .input { height: 38px; text-align: center; font-variant-numeric: tabular-nums; }
 .stock-edit-name { font-size: 12.5px; color: var(--text); line-height: 1.4; word-break: break-word; }
+
+/* =========================================================
+   App 化收尾：底部导航贴底贴安全区（修复底部留白）+ 原生壳适配
+   ========================================================= */
+html.is-native .tabbar { display: none !important; }
+
+@media (max-width: 1024px) {
+  /* 移动端底部导航由「悬浮胶囊」改为贴底毛玻璃 TabBar：
+     胶囊式 bottom:10px + safe 会让网页底部与胶囊间漏出一截背景/列表，产生空白带 */
+  .tabbar {
+    left: 0; right: 0; bottom: 0;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+    border-radius: 0;
+    border: 0;
+    border-top: .5px solid rgba(15, 23, 42, .08);
+    background: rgba(247, 250, 254, .9);
+    -webkit-backdrop-filter: saturate(160%) blur(24px);
+    backdrop-filter: saturate(160%) blur(24px);
+    box-shadow: 0 -8px 26px -16px rgba(23, 43, 77, .26);
+  }
+  .tab-item { border-radius: 12px; gap: 2px; }
+  .tab-item .tab-ico { width: 26px; height: 26px; border-radius: 9px; }
+  .main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 18px); }
+  .back-top { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* —— 原生 App 内：腾出原生 TabBar 高度（由壳通过 setInsets 注入 --app-top / --app-bottom / --app-safe-bottom） —— */
+html.is-native body { -webkit-tap-highlight-color: transparent; }
+html.is-native .toast-root { top: calc(var(--app-top, 0px) + 10px); }
+html.is-native .topbar { padding-top: calc(var(--app-top, 0px) + 11px); }
+html.is-native .palette-overlay { padding-top: calc(var(--app-top, 0px) + 8vh); }
+@media (max-width: 1024px) {
+  html.is-native .main { padding-bottom: calc(var(--app-bottom, 50px) + 18px); }
+  html.is-native .back-top { bottom: calc(var(--app-bottom, 50px) + 14px); }
+}
+html.is-native .modal-overlay .modal-foot {
+  padding-bottom: calc(14px + var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
