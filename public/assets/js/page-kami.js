@@ -45,6 +45,7 @@
         '</div>' +
         '<div class="toolbar-right">' +
           '<span class="toolbar-note" id="kNote"></span>' +
+          '<button type="button" class="btn btn-primary" data-act="kind-new">' + U.icon('plus') + '新建卡种</button>' +
           '<button type="button" class="btn btn-ghost" data-act="toggle-filter" title="展开或收起筛选栏">' + U.icon('filter') + '筛选</button>' +
           '<button type="button" class="btn btn-ghost" data-act="refresh" title="强制回源刷新">' + U.icon('refresh') + '刷新</button>' +
         '</div>' +
@@ -578,6 +579,104 @@
     });
   }
 
+  /* ================= 新建卡种 ================= */
+  function openKindCreate() {
+    const kindTypes = [[1, '唯一卡'], [2, '图片']];
+    const cardTypes = [[1, '文本'], [2, '二维码'], [3, '条形码'], [4, '图片链接'], [5, '相册链接']];
+    const pwdTypes = [[1, '文本'], [2, '二维码'], [3, '条形码']];
+    const seps = [[0, '无'], [1, '逗号'], [2, '空格'], [3, '|'], [4, '换行']];
+    const opts = (arr, cur) => arr.map(p => '<option value="' + p[0] + '"' + (Number(cur) === p[0] ? ' selected' : '') + '>' + p[1] + '</option>').join('');
+
+    Modal.open({
+      title: '新建卡种',
+      subtitle: '创建后可继续添加卡密库存',
+      size: 'lg',
+      body:
+        '<div class="form-grid">' +
+          '<div class="field"><label for="kcName">卡种名称<span class="req">*</span></label><input class="input" id="kcName" type="text" maxlength="60" placeholder="如：腾讯视频月卡" autocomplete="off"></div>' +
+          '<div class="field"><label for="kcAlias">卡种别名（可选）</label><input class="input" id="kcAlias" type="text" maxlength="60" placeholder="便于内部识别" autocomplete="off"></div>' +
+          '<div class="field"><label for="kcCat">所属分类</label><select class="select" id="kcCat" disabled><option value="">未分类</option></select></div>' +
+          '<div class="field"><label for="kcKindType">卡种类型<span class="req">*</span></label><select class="select" id="kcKindType">' + opts(kindTypes, 1) + '</select>' +
+            '<div class="field-hint">设置后不可更改</div></div>' +
+          '<div class="field"><label for="kcCardType">卡号类型<span class="req">*</span></label><select class="select" id="kcCardType">' + opts(cardTypes, 1) + '</select></div>' +
+          '<div class="field"><label for="kcPwdType">密码类型</label><select class="select" id="kcPwdType">' + opts(pwdTypes, 1) + '</select></div>' +
+          '<div class="field"><label for="kcCardPrefix">卡号前缀（可选）</label><input class="input" id="kcCardPrefix" type="text" maxlength="50" placeholder="如：卡号："></div>' +
+          '<div class="field"><label for="kcPwdPrefix">密码前缀（可选）</label><input class="input" id="kcPwdPrefix" type="text" maxlength="50" placeholder="如：密码："></div>' +
+          '<div class="field"><label for="kcSep">分隔符</label><select class="select" id="kcSep">' + opts(seps, 0) + '</select></div>' +
+          '<div class="field"><label for="kcCost">卡种成本（元）</label><input class="input" id="kcCost" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"></div>' +
+          '<div class="field"><label for="kcWarning">库存预警阈值</label><input class="input" id="kcWarning" type="number" min="0" inputmode="numeric" placeholder="0 表示不预警"></div>' +
+          '<div class="field"><label for="kcSort">排序值</label><input class="input" id="kcSort" type="number" inputmode="numeric" placeholder="越大越靠前"></div>' +
+        '</div>',
+      footer:
+        '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+        '<button type="button" class="btn btn-primary" data-act="save">' + U.icon('check') + '创建卡种</button>',
+      onMount: function (c) {
+        const $ = sel => c.body.querySelector(sel);
+        const catSel = $('#kcCat');
+        const fillCats = function (list) {
+          const rows = ['<option value="">未分类</option>'];
+          (list || []).forEach(function (cat) {
+            rows.push('<option value="' + U.esc(cat.category_id) + '">' + U.esc(cat.category_name || ('分类 ' + cat.category_id)) + '</option>');
+          });
+          catSel.innerHTML = rows.join('');
+          catSel.disabled = false;
+        };
+        if (state.cats && state.cats.length) fillCats(state.cats);
+        else Api.read('/api/open/kami/category/list', {}, {})
+          .then(data => fillCats((data && data.list) || []))
+          .catch(() => fillCats([]));
+
+        c.foot.querySelector('[data-act="cancel"]').addEventListener('click', () => c.requestClose('cancel'));
+        const saveBtn = c.foot.querySelector('[data-act="save"]');
+        saveBtn.addEventListener('click', async function () {
+          const name = $('#kcName').value.trim();
+          if (!name) { Toast.error('请填写卡种名称'); $('#kcName').focus(); return; }
+          const payload = {
+            kind_name: name,
+            kind_type: parseInt($('#kcKindType').value, 10) || 1,
+            card_type: parseInt($('#kcCardType').value, 10) || 1,
+            pwd_type: parseInt($('#kcPwdType').value, 10) || 1,
+            separator: parseInt($('#kcSep').value, 10) || 0
+          };
+          const alias = $('#kcAlias').value.trim();
+          if (alias) payload.kind_alias = alias;
+          if (catSel.value) payload.kind_category = parseInt(catSel.value, 10);
+          const cp = $('#kcCardPrefix').value.trim();
+          if (cp) payload.card_prefix = cp;
+          const pp = $('#kcPwdPrefix').value.trim();
+          if (pp) payload.pwd_prefix = pp;
+          const costStr = $('#kcCost').value.trim();
+          if (costStr !== '') {
+            const cv = parseFloat(costStr);
+            if (!isFinite(cv) || cv < 0) { Toast.error('卡种成本填写有误'); $('#kcCost').focus(); return; }
+            payload.cost = Math.round(cv * 100);
+          }
+          const warnStr = $('#kcWarning').value.trim();
+          if (warnStr !== '' && parseInt(warnStr, 10) >= 0) payload.stock_warning = parseInt(warnStr, 10);
+          const sortStr = $('#kcSort').value.trim();
+          if (sortStr !== '') {
+            const sv = parseInt(sortStr, 10);
+            if (isFinite(sv)) payload.sort = sv;
+          }
+
+          c.setBusy(true);
+          this.innerHTML = '<span class="spinner"></span>创建中…';
+          try {
+            await Api.write('/api/open/kami/kind/create', payload);
+            c.close('done');
+            Toast.success('卡种已创建');
+            U.Cache.delPrefix('list:kami');
+            await loadKinds({ page: state.page, force: true });
+          } catch (e) {
+            c.setBusy(false);
+            this.innerHTML = U.icon('check') + '创建卡种';
+            Toast.error('创建失败：' + Api.message(e));
+          }
+        });
+      }
+    });
+  }
+
   async function deleteKind(kind, btn) {
     const ok = await Confirm.ask({
       title: '删除卡种',
@@ -639,6 +738,8 @@
     if (resetBtn) resetBtn.hidden = state.tab !== 'kind';
     const filterBtn = root.querySelector('[data-act="toggle-filter"]');
     if (filterBtn) filterBtn.hidden = state.tab !== 'kind';
+    const newKindBtn = root.querySelector('[data-act="kind-new"]');
+    if (newKindBtn) newKindBtn.hidden = state.tab !== 'kind';
     updateNote();
     if (state.tab === 'kind') {
       renderKinds();
@@ -738,6 +839,7 @@
         case 'retry': if (state.tab === 'kind') loadKinds({ page: state.page, force: true }); else loadCats(true); break;
         case 'kind-search': doKindSearch(); break;
         case 'kind-reset': resetKindFilter(); break;
+        case 'kind-new': openKindCreate(); break;
         case 'k-info': { const k = findKind(id); if (k) openKindInfo(k); break; }
         case 'k-stock': { const k = findKind(id); if (k) openStockModal(k); break; }
         case 'k-edit': { const k = findKind(id); if (k) openKindEdit(k); break; }
