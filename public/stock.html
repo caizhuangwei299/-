@@ -59,6 +59,7 @@
 <script src="assets/js/md5.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/ui.js"></script>
+<script src="assets/js/native.js"></script>
 <script src="assets/js/page-kami.js"></script>
 <script>
 (function () {
@@ -115,6 +116,13 @@
       refreshBtn.innerHTML = U.icon('refresh') + '<span>刷新</span>';
     });
   });
+
+  /* 原生壳：高亮「卡密」Tab，并接管下拉刷新 */
+  if (XGJ.Native && XGJ.Native.isNative) {
+    XGJ.Native.route('kami');
+    if (!window.XGJApp) window.XGJApp = {};
+    window.XGJApp.refresh = function () { return Promise.resolve(XGJ.Pages.kami.refresh()); };
+  }
 
   /* 加库存 */
   document.getElementById('addStockBtn').addEventListener('click', function () {
