@@ -679,6 +679,8 @@
       else if (act === 'edit') enterEdit();
       else if (act === 'cancel-edit') drawer.requestClose('cancel-edit');
       else if (act === 'save') saveEdit(btn);
+      else if (act === 'stock-edit') openStockEdit();
+      else if (act === 'delete-product') deleteProduct(btn);
     });
     drawer.body.addEventListener('input', function (e) {
       if (mode !== 'edit') return;
@@ -795,6 +797,8 @@
       );
       drawer.setFooter(
         '<button type="button" class="btn btn-ghost" data-act="close">关闭</button>' +
+        (Number(status) === 21 ? '<button type="button" class="btn btn-danger-soft" data-act="delete-product">' + U.icon('trash') + '删除</button>' : '') +
+        '<button type="button" class="btn btn-soft" data-act="stock-edit">' + U.icon('layers') + '改库存</button>' +
         '<button type="button" class="btn btn-primary" data-act="edit">' + U.icon('edit') + '编辑商品</button>'
       );
       if (product.title && detail) {
@@ -866,6 +870,119 @@
           '<img src="' + U.esc(U.imgUrl(u)) + '" loading="lazy" decoding="async" alt="" onerror="this.onerror=null;this.style.opacity=.25">' +
           '<button type="button" class="img-del" data-del-img="' + i + '" aria-label="删除第 ' + (i + 1) + ' 张图片">' + U.icon('x') + '</button>' +
         '</div>').join('');
+    }
+
+    /* -------- 轻量改库存（/product/edit/stock，不动价格与其他信息） -------- */
+    function openStockEdit() {
+      const d = detail || {};
+      const product = productRef();
+      const productId = Number(d.product_id || id);
+      const skus = d.sku_items || [];
+      const isMulti = skus.length > 0;
+      const curStock = d.stock != null ? d.stock : product.stock;
+      const body = isMulti
+        ? '<div class="stock-edit-head"><span>规格名称</span><span>库存</span></div>' +
+          '<div class="stock-edit-list">' + skus.map((s, i) =>
+            '<div class="stock-edit-row" data-idx="' + i + '">' +
+              '<span class="stock-edit-name">' + U.esc(s.sku_text || '默认规格') + '</span>' +
+              '<input class="input" type="number" step="1" min="0" max="9999" inputmode="numeric" data-stock-input="' + i + '" value="' + U.esc(s.stock != null ? s.stock : 0) + '" aria-label="规格库存">' +
+            '</div>').join('') + '</div>' +
+          '<div class="field-hint">仅更新库存，不改价格与其他信息；多规格需逐个填写。</div>'
+        : '<div class="field"><label for="psStock">商品总库存<span class="req">*</span></label>' +
+            '<input class="input" id="psStock" type="number" step="1" min="0" max="9999" inputmode="numeric" value="' + U.esc(curStock != null ? curStock : 0) + '"></div>' +
+          '<div class="field-hint">仅更新库存，不改价格与其他信息。</div>';
+      Modal.open({
+        title: '编辑库存',
+        subtitle: '商品 ID ' + id,
+        size: 'sm',
+        body: body,
+        footer: '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+          '<button type="button" class="btn btn-primary" data-act="ok">' + U.icon('check') + '保存库存</button>',
+        onMount: function (c) {
+          c.foot.querySelector('[data-act="cancel"]').addEventListener('click', () => c.requestClose('cancel'));
+          const okBtn = c.foot.querySelector('[data-act="ok"]');
+          okBtn.addEventListener('click', async function () {
+            let payload;
+            if (isMulti) {
+              const items = [];
+              for (let i = 0; i < skus.length; i++) {
+                const inp = c.body.querySelector('[data-stock-input="' + i + '"]');
+                const raw = (inp.value || '').trim();
+                const n = parseInt(raw, 10);
+                if (raw === '' || !isFinite(n) || n < 0 || n > 9999) {
+                  Toast.error('第 ' + (i + 1) + ' 个规格库存填写有误（0-9999）');
+                  inp.focus();
+                  return;
+                }
+                items.push({ sku_id: Number(skus[i].sku_id), stock: n });
+              }
+              payload = { product_id: productId, sku_items: items };
+            } else {
+              const inp = c.body.querySelector('#psStock');
+              const raw = (inp.value || '').trim();
+              const n = parseInt(raw, 10);
+              if (raw === '' || !isFinite(n) || n < 0 || n > 9999) {
+                Toast.error('库存填写有误（0-9999）');
+                inp.focus();
+                return;
+              }
+              payload = { product_id: productId, stock: n };
+            }
+            c.setBusy(true);
+            this.innerHTML = '<span class="spinner"></span>保存中…';
+            try {
+              await Api.write('/api/open/product/edit/stock', payload);
+              c.close('done');
+              Toast.success('库存已更新');
+              // 同步本地详情与列表
+              const merged = Object.assign({}, d);
+              if (isMulti) {
+                merged.sku_items = skus.map((s, i) => Object.assign({}, s, { stock: payload.sku_items[i].stock }));
+                merged.stock = payload.sku_items.reduce((sum, x) => sum + x.stock, 0);
+              } else {
+                merged.stock = payload.stock;
+              }
+              putDetail(id, merged);
+              detail = merged;
+              const p = state.items.find(x => String(x.product_id) === id);
+              if (p) p.stock = merged.stock;
+              if (mode === 'view') renderView();
+              renderList();
+              U.Cache.delPrefix('list:products');
+              load({ page: state.page, force: true });
+            } catch (e) {
+              c.setBusy(false);
+              this.innerHTML = U.icon('check') + '保存库存';
+              Toast.error('保存失败：' + Api.message(e));
+            }
+          });
+        }
+      });
+    }
+
+    /* -------- 删除商品（仅草稿箱 / 待发布） -------- */
+    async function deleteProduct(btn) {
+      const product = productRef();
+      const ok = await Confirm.ask({
+        title: '删除商品',
+        message: '确定删除商品「' + (product.title || id) + '」？\n仅草稿箱 / 待发布的商品可删除；不会删除闲鱼 App 里已下架的商品，且不可恢复。',
+        confirmText: '确认删除',
+        danger: true
+      });
+      if (!ok) return;
+      const restore = UI.btnLoading(btn, '删除中…');
+      try {
+        await Api.write('/api/open/product/delete', { product_id: Number(id) });
+        Toast.success('商品已删除');
+        U.Cache.delPrefix('list:products');
+        dropDetail(id);
+        state.items = state.items.filter(p => String(p.product_id) !== id);
+        drawer.close('deleted');
+        load({ page: state.page, force: true });
+      } catch (e) {
+        Toast.error('删除失败：' + Api.message(e));
+        restore();
+      }
     }
 
     async function saveEdit(btn) {
