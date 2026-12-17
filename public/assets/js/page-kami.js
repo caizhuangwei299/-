@@ -654,6 +654,41 @@
     return loadCats(force);
   }
 
+  /* 供独立页顶栏「加库存」调用：先选卡种，再打开原有的库存弹窗 */
+  function openAddStock() {
+    const pick = (list) => {
+      if (!list.length) { Toast.warn('暂无卡种，请先在闲管家里创建卡种'); return; }
+      const options = list.map(k =>
+        '<option value="' + U.esc(k.kind_id) + '">' + U.esc(k.kind_name || ('ID ' + k.kind_id)) +
+        '（库存 ' + U.esc(k.stock != null ? k.stock : '-') + '）</option>'
+      ).join('');
+      const modal = Modal.open({
+        title: '选择卡种',
+        subtitle: '加库存',
+        size: 'sm',
+        body: '<div class="field"><label for="asKind">卡种</label><select class="select" id="asKind">' + options + '</select>' +
+          '<div class="field-hint">共 ' + list.length + ' 个卡种' + (state.count > list.length ? '（当前已加载 ' + list.length + ' 个）' : '') + '</div></div>',
+        footer: '<button type="button" class="btn btn-ghost" data-act="cancel">取消</button>' +
+          '<button type="button" class="btn btn-primary" data-act="next">' + U.icon('check') + '下一步</button>',
+        onMount: function (c) {
+          c.foot.querySelector('[data-act="cancel"]').addEventListener('click', () => c.requestClose('cancel'));
+          c.foot.querySelector('[data-act="next"]').addEventListener('click', function () {
+            const id = c.body.querySelector('#asKind').value;
+            const kind = list.find(k => String(k.kind_id) === String(id));
+            if (!kind) { Toast.error('请选择卡种'); return; }
+            c.close('next');
+            openStockModal(kind);
+          });
+        }
+      });
+      return modal;
+    };
+    if (state.items.length) { pick(state.items.slice()); return; }
+    Api.read('/api/open/kami/kind/list', { page_no: 1, page_size: 100 }, {})
+      .then(data => pick((data && Array.isArray(data.list)) ? data.list : []))
+      .catch(e => Toast.error('加载卡种失败：' + Api.message(e)));
+  }
+
   function mount(root) {
     state.root = root;
     state.mounted = true;
@@ -725,6 +760,7 @@
     subtitle: '卡种维护、批量添加卡密库存与分类管理',
     mount: mount,
     unmount: unmount,
-    refresh: refresh
+    refresh: refresh,
+    openAddStock: openAddStock
   };
 })(window.XGJ = window.XGJ || {});
