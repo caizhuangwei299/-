@@ -398,24 +398,29 @@
               '<span class="t-id">ID ' + U.esc(id) + '</span></div>' +
             '<div class="t-stock"><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b><span>当前未售库存</span></div>' +
           '</div>' +
-          '<div class="se-label">' +
-            '<label for="stCards">卡密内容<span class="req">*</span></label>' +
-            '<span class="se-tools"><span class="line-count" id="stCount">0 条</span>' +
-              '<button type="button" class="se-clear" data-act="clear-cards">清空</button></span>' +
+          '<div class="se-block">' +
+            '<div class="se-label"><label for="stCards">卡密内容<span class="req">*</span></label>' +
+              '<span class="se-tools"><span class="line-count" id="stCount">0 条</span>' +
+                '<button type="button" class="se-clear" data-act="clear-cards">清空</button></span>' +
+            '</div>' +
+            '<textarea class="textarea" id="stCards" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+              'placeholder="每行一条卡密，可直接粘贴&#10;ABC123456789&#10;DEF987654321"></textarea>' +
+            '<div class="se-hint">每行一条，重复卡密会自动跳过；卡密写入「卡密密码」字段。</div>' +
           '</div>' +
-          '<textarea class="textarea" id="stCards" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
-            'placeholder="每行一条卡密，可直接粘贴&#10;ABC123456789&#10;DEF987654321"></textarea>' +
-          '<div class="se-hint">每行一条，重复卡密会自动跳过；卡密写入「卡密密码」字段。</div>' +
-          '<div class="se-row">' +
+          '<div class="se-block">' +
             '<div class="se-field"><label for="stCost">每张成本（元）</label>' +
               '<input class="input" id="stCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '">' +
               '<span class="field-hint">= <b id="stCostFen">0</b> 分</span></div>' +
-            '<div class="se-field"><label>选项</label>' +
-              '<div class="se-checks">' +
-                '<label class="check"><input type="checkbox" id="stPriority" checked><span>优先售出</span></label>' +
-                '<label class="check"><input type="checkbox" id="stCover"><span>覆盖现有库存</span></label>' +
-              '</div>' +
-            '</div>' +
+          '</div>' +
+          '<div class="se-block se-options">' +
+            '<label class="ios-switch-row" for="stPriority">' +
+              '<span class="sw-text"><span class="sw-title">优先售出</span><span class="sw-sub">新卡密排在前面优先发货</span></span>' +
+              '<input type="checkbox" id="stPriority" class="ios-switch" checked><span class="sw-track" aria-hidden="true"></span>' +
+            '</label>' +
+            '<label class="ios-switch-row" for="stCover">' +
+              '<span class="sw-text"><span class="sw-title">覆盖现有库存</span><span class="sw-sub warn">开启将清空该卡种当前未售卡密</span></span>' +
+              '<input type="checkbox" id="stCover" class="ios-switch"><span class="sw-track" aria-hidden="true"></span>' +
+            '</label>' +
           '</div>' +
         '</div>',
       footer:
