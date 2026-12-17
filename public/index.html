@@ -28,16 +28,27 @@
       <div class="nav-label-group">工具</div>
       <a class="nav-item" href="stock.html" target="_blank" rel="noopener"><span class="nav-ico" data-ico="plus"></span><span>快速加库存</span></a>
       <a class="nav-item" href="#/diag" data-route="diag"><span class="nav-ico" data-ico="activity"></span><span>网络诊断</span></a>
-      <button class="nav-item" type="button" id="sideSettings" style="width:100%;border:0;background:transparent;cursor:pointer;text-align:left;font-family:inherit;"><span class="nav-ico" data-ico="settings"></span><span>系统设置</span></button>
+      <button class="nav-item nav-btn" type="button" id="sideSettings"><span class="nav-ico" data-ico="settings"></span><span>系统设置</span></button>
     </nav>
+    <div class="side-foot">
+      <button type="button" class="side-cmd" id="sideCmd" title="快速跳转（Ctrl / ⌘ + K）">
+        <span class="side-cmd-ico" data-ico="search"></span>
+        <span>快速跳转</span>
+        <kbd>⌘K</kbd>
+      </button>
+    </div>
   </aside>
 
   <div class="main">
     <header class="topbar">
       <div class="topbar-left">
         <h1 id="pageTitle">闲管家工作台</h1>
+        <p class="topbar-sub" id="pageSubtitle"></p>
       </div>
       <div class="topbar-right">
+        <button type="button" class="cmd-btn" id="cmdBtn" title="快速跳转（Ctrl / ⌘ + K）" aria-label="打开快速跳转">
+          <span data-ico="search"></span><span class="cmd-label">快速跳转</span><kbd>⌘K</kbd>
+        </button>
         <button type="button" class="pill-latency" id="latencyPill" title="最近一次接口耗时，点击查看网络诊断">
           <span class="dot idle" id="latencyDot"></span>
           <span class="pill-label">最近接口&nbsp;</span>
