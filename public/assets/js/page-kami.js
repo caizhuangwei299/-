@@ -45,12 +45,13 @@
         '</div>' +
         '<div class="toolbar-right">' +
           '<span class="toolbar-note" id="kNote"></span>' +
+          '<button type="button" class="btn btn-ghost" data-act="toggle-filter" title="展开或收起筛选栏">' + U.icon('filter') + '筛选</button>' +
           '<button type="button" class="btn btn-ghost" data-act="refresh" title="强制回源刷新">' + U.icon('refresh') + '刷新</button>' +
         '</div>' +
       '</div>' +
 
       '<div id="kKindPane">' +
-        '<div class="filter-bar">' +
+        '<div class="filter-bar" id="kFilterBar" hidden>' +
           '<div class="field grow"><label for="kName">卡种名称</label><input class="input" id="kName" type="search" placeholder="按名称筛选" autocomplete="off"></div>' +
           '<div class="field sm"><label for="kType">卡种类型</label><select class="select" id="kType"><option value="">全部</option><option value="1">唯一卡</option><option value="2">图片</option></select></div>' +
           '<div class="field sm"><label for="kCat">分类 ID</label><input class="input" id="kCat" type="number" inputmode="numeric" placeholder="如 12"></div>' +
@@ -391,22 +392,29 @@
       subtitle: '卡种 ID ' + id,
       size: 'md',
       body:
-        '<div class="stock-target">' +
-          '<div><div class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</div></div>' +
-          '<div class="t-stock"><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b><span>当前库存</span></div>' +
-        '</div>' +
-        '<div class="field">' +
-          '<div class="label-row"><label for="stCards">卡密内容<span class="req">*</span></label><span class="line-count" id="stCount">0 条</span></div>' +
-          '<textarea class="textarea mono" id="stCards" rows="8" placeholder="每行一条卡密（写入卡密密码字段），例如：&#10;ABC123456789&#10;DEF987654321"></textarea>' +
-        '</div>' +
-        '<div class="form-grid cols-2" style="margin-top:12px">' +
-          '<div class="field"><label for="stCost">每张成本（元）</label>' +
-            '<input class="input" id="stCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '">' +
-            '<span class="field-hint">= <b id="stCostFen">0</b> 分</span></div>' +
-          '<div class="field"><label>选项</label>' +
-            '<div class="check-row" style="padding-top:7px">' +
-              '<label class="check"><input type="checkbox" id="stPriority" checked><span>优先售出</span></label>' +
-              '<label class="check"><input type="checkbox" id="stCover"><span>覆盖现有库存</span></label>' +
+        '<div class="stock-editor">' +
+          '<div class="stock-target">' +
+            '<div class="t-top"><span class="t-name">' + U.esc(kind.kind_name || '未命名卡种') + '</span>' +
+              '<span class="t-id">ID ' + U.esc(id) + '</span></div>' +
+            '<div class="t-stock"><b>' + U.esc(kind.stock != null ? kind.stock : '-') + '</b><span>当前未售库存</span></div>' +
+          '</div>' +
+          '<div class="se-label">' +
+            '<label for="stCards">卡密内容<span class="req">*</span></label>' +
+            '<span class="se-tools"><span class="line-count" id="stCount">0 条</span>' +
+              '<button type="button" class="se-clear" data-act="clear-cards">清空</button></span>' +
+          '</div>' +
+          '<textarea class="textarea" id="stCards" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" ' +
+            'placeholder="每行一条卡密，可直接粘贴&#10;ABC123456789&#10;DEF987654321"></textarea>' +
+          '<div class="se-hint">每行一条，重复卡密会自动跳过；卡密写入「卡密密码」字段。</div>' +
+          '<div class="se-row">' +
+            '<div class="se-field"><label for="stCost">每张成本（元）</label>' +
+              '<input class="input" id="stCost" type="number" step="0.01" min="0" inputmode="decimal" value="' + costYuan.toFixed(2) + '">' +
+              '<span class="field-hint">= <b id="stCostFen">0</b> 分</span></div>' +
+            '<div class="se-field"><label>选项</label>' +
+              '<div class="se-checks">' +
+                '<label class="check"><input type="checkbox" id="stPriority" checked><span>优先售出</span></label>' +
+                '<label class="check"><input type="checkbox" id="stCover"><span>覆盖现有库存</span></label>' +
+              '</div>' +
             '</div>' +
           '</div>' +
         '</div>',
@@ -433,6 +441,8 @@
         }
         ta.addEventListener('input', syncCount);
         costInput.addEventListener('input', syncFen);
+        const clearBtn = c.body.querySelector('[data-act="clear-cards"]');
+        if (clearBtn) clearBtn.addEventListener('click', function () { ta.value = ''; syncCount(); ta.focus(); });
         syncCount(); syncFen();
 
         c.foot.querySelector('[data-act="cancel"]').addEventListener('click', () => c.requestClose('cancel'));
@@ -623,6 +633,8 @@
     if (searchBtn) searchBtn.hidden = state.tab !== 'kind';
     const resetBtn = root.querySelector('[data-act="kind-reset"]');
     if (resetBtn) resetBtn.hidden = state.tab !== 'kind';
+    const filterBtn = root.querySelector('[data-act="toggle-filter"]');
+    if (filterBtn) filterBtn.hidden = state.tab !== 'kind';
     updateNote();
     if (state.tab === 'kind') {
       renderKinds();
@@ -713,6 +725,11 @@
       const act = actEl.dataset.act;
       const id = actEl.dataset.id;
       switch (act) {
+        case 'toggle-filter': {
+          const bar = root.querySelector('#kFilterBar');
+          if (bar) { bar.hidden = !bar.hidden; actEl.classList.toggle('is-active', !bar.hidden); }
+          break;
+        }
         case 'refresh': e.preventDefault(); refresh(); break;
         case 'retry': if (state.tab === 'kind') loadKinds({ page: state.page, force: true }); else loadCats(true); break;
         case 'kind-search': doKindSearch(); break;
