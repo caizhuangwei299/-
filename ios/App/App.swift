@@ -186,14 +186,42 @@ final class WebViewModel: ObservableObject {
     }
 }
 
+/* 滚动代理：viewForZooming 返回 nil 从 UIScrollView 层禁掉捏合缩放；
+   其余回调原样转发给 WebKit 原代理，保证滚动、吸顶等网页行为不变 */
+private final class ZoomLockScrollDelegate: NSObject, UIScrollViewDelegate {
+    weak var target: NSObject?
+
+    override func responds(to aSelector: Selector!) -> Bool {
+        if aSelector == #selector(UIScrollViewDelegate.viewForZooming(in:)) ||
+           aSelector == #selector(UIScrollViewDelegate.scrollViewWillBeginZooming(_:with:)) {
+            return true
+        }
+        return super.responds(to: aSelector) || (target?.responds(to: aSelector) ?? false)
+    }
+
+    override func forwardingTarget(for aSelector: Selector!) -> Any? {
+        if let t = target, t.responds(to: aSelector) { return t }
+        return super.forwardingTarget(for: aSelector)
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { nil }
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+        (target as? UIScrollViewDelegate)?.scrollViewWillBeginZooming?(scrollView, with: view)
+    }
+}
+
 /* =========================================================
    缩放锁 WKWebView：
-   · 手势层：禁双击、禁捏合
+   · 滚动代理层：viewForZooming -> nil，禁掉捏合缩放
+   · 手势层：禁双击、禁捏合、多指触摸
    · 滚动层：min/maxZoomScale 锁 1、bouncesZoom 关闭
    · 运行时：KVO 监听 zoomScale，任何缩放立刻压回 1
    · 键盘层：聚焦输入框 / 键盘弹出时多次扫查复位
    ========================================================= */
 final class NoZoomWebView: WKWebView {
+    private let lockDelegate = ZoomLockScrollDelegate()
     private var zoomObserver: NSKeyValueObservation?
     private var keyboardObservers: [NSObjectProtocol] = []
     private var isResettingZoom = false
@@ -220,6 +248,7 @@ final class NoZoomWebView: WKWebView {
         scrollView.pinchGestureRecognizer?.isEnabled = false
         scrollView.panGestureRecognizer.maximumNumberOfTouches = 1
         scrollView.isMultipleTouchEnabled = false
+        hookScrollDelegate()
 
         zoomObserver = scrollView.observe(\.zoomScale, options: [.new]) { [weak self] sv, _ in
             guard let self = self, !self.isResettingZoom, sv.zoomScale > 1.001 else { return }
@@ -235,6 +264,21 @@ final class NoZoomWebView: WKWebView {
         keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: sweep))
         keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main, using: sweep))
         keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main, using: sweep))
+    }
+
+    /* 接管滚动代理（保留原代理做转发）；WebKit 若回写 delegate 会在这里重新接管 */
+    private func hookScrollDelegate() {
+        let current = scrollView.delegate
+        if (current as? ZoomLockScrollDelegate) !== lockDelegate {
+            lockDelegate.target = current as? NSObject
+            scrollView.delegate = lockDelegate
+        }
+    }
+
+    func detachScrollDelegate() {
+        if (scrollView.delegate as? ZoomLockScrollDelegate) === lockDelegate {
+            scrollView.delegate = lockDelegate.target as? UIScrollViewDelegate
+        }
     }
 
     /* 键盘弹出 / 输入框聚焦后，网页会自动放大；多次扫查强制压回原始比例 */
@@ -297,6 +341,7 @@ final class NoZoomWebView: WKWebView {
 
     /* 递归关闭 WebKit 内部的缩放手势（双击 / 捏合），并持续锁住缩放范围 */
     func hardenZoomGestures() {
+        hookScrollDelegate()
         if scrollView.bouncesZoom { scrollView.bouncesZoom = false }
         if scrollView.minimumZoomScale != 1 { scrollView.minimumZoomScale = 1 }
         if scrollView.maximumZoomScale != 1 { scrollView.maximumZoomScale = 1 }
@@ -332,6 +377,7 @@ struct WebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.ignoresViewportScaleLimits = false   // 让 App 内尊重页面的 user-scalable=no / maximum-scale=1
 
         let ucc = WKUserContentController()
         ucc.add(context.coordinator, name: "xgj")
@@ -376,6 +422,7 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        (uiView as? NoZoomWebView)?.detachScrollDelegate()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "xgj")
         uiView.navigationDelegate = nil
         uiView.uiDelegate = nil
@@ -393,7 +440,7 @@ struct WebView: UIViewRepresentable {
         html.is-native .tabbar{display:none!important}
         html.is-native{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}
         html.is-native,html.is-native body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-        html.is-native,html.is-native *{touch-action:manipulation}
+        html.is-native,html.is-native *{touch-action:pan-x pan-y}
         html.is-native input,html.is-native textarea,html.is-native select{font-size:16px!important;-webkit-text-size-adjust:100%!important;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
         html.is-native input[type=checkbox],html.is-native input[type=radio]{font-size:inherit!important}
         html.is-native code,html.is-native pre{-webkit-user-select:text;user-select:text}
@@ -405,45 +452,88 @@ struct WebView: UIViewRepresentable {
             cssLiteral = String(arr.dropFirst().dropLast())
         }
         let js = #"""
-        function lockViewport(){
+        (function(){
+          var css = \#(cssLiteral);
+          var locked = false;
+
+          /* 把页面的 viewport meta 替换成唯一一条锁定版本（必须位于 <head> 内，否则 WebKit 不采纳） */
+          function lockViewport(){
             try {
-              var m = document.querySelector('meta[name=viewport]');
-              if (!m) {
-                m = document.createElement('meta');
-                m.setAttribute('name', 'viewport');
-                (document.head || document.documentElement).appendChild(m);
+              var head = document.head;
+              if (!head) return false;
+              var metas = Array.prototype.slice.call(document.querySelectorAll('meta[name=viewport]'));
+              var keep = null;
+              for (var i = 0; i < metas.length; i++) {
+                var m = metas[i];
+                if (m.parentNode === head && m.getAttribute('data-xgj-vp') === '1') {
+                  keep = m;
+                } else if (m.parentNode) {
+                  m.parentNode.removeChild(m);
+                }
               }
-              m.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover');
-            } catch (e) {}
+              if (!keep) {
+                keep = document.createElement('meta');
+                keep.setAttribute('name', 'viewport');
+                keep.setAttribute('data-xgj-vp', '1');
+                head.insertBefore(keep, head.firstChild);
+              }
+              keep.setAttribute('content', 'width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');
+              locked = true;
+              return true;
+            } catch (e) { return false; }
           }
+
           function boot(){
             var de = document.documentElement;
             if (!de) return false;
-            try {
-              de.classList.add('is-native');
-              if (!document.getElementById('xgj-native-nozoom')) {
+            try { de.classList.add('is-native'); } catch (e) {}
+            var head = document.head;
+            if (head && !document.getElementById('xgj-native-nozoom')) {
+              try {
                 var s = document.createElement('style');
                 s.id = 'xgj-native-nozoom';
-                s.textContent = \#(cssLiteral);
-                (document.head || de).appendChild(s);
-              }
-            } catch (e) {}
-            lockViewport();
-            return true;
+                s.textContent = css;
+                head.appendChild(s);
+              } catch (e) {}
+            }
+            var ok = lockViewport();
+            return !!(ok && head && document.getElementById('xgj-native-nozoom'));
           }
+
           window.__xgjNoZoom = boot;
           boot();
+
+          /* head / 页面自带 viewport meta 是边解析边出现的：用 MutationObserver 持续纠正，直到 load 后稳定 */
+          var mo = null;
+          try {
+            mo = new MutationObserver(function(){ boot(); });
+            mo.observe(document.documentElement || document, { childList: true, subtree: true });
+          } catch (e) {}
+          function stopObserver(){
+            try { if (mo) { mo.disconnect(); mo = null; } } catch (e) {}
+          }
+          function settle(){
+            boot();
+            setTimeout(function(){ boot(); stopObserver(); }, 1000);
+          }
+          if (document.readyState === 'complete') settle();
+          else window.addEventListener('load', settle, { once: true });
           if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', boot, { once: true });
-            document.addEventListener('load', boot, { once: true });
           }
-          /* 输入框聚焦后再兜底重刷一次样式，防止 16px 规则被晚加载的样式覆盖 */
           document.addEventListener('focusin', boot, { passive: true, capture: true });
-          /* 兜底：禁双指缩放与双击放大 */
+          window.addEventListener('pageshow', boot);
+          /* 再兜底：过一会儿强制刷新一次 viewport（部分 WebKit 版本首次 setAttribute 不立即生效） */
+          [300, 900, 1800].forEach(function(ms){ setTimeout(boot, ms); });
+
+          /* 手势兜底：禁双指缩放与双击放大 */
           ['gesturestart','gesturechange','gestureend'].forEach(function(n){
             document.addEventListener(n, function(e){ e.preventDefault(); }, { passive: false, capture: true });
           });
           document.addEventListener('touchstart', function(e){
+            if (e.touches && e.touches.length > 1) e.preventDefault();
+          }, { passive: false, capture: true });
+          document.addEventListener('touchmove', function(e){
             if (e.touches && e.touches.length > 1) e.preventDefault();
           }, { passive: false, capture: true });
           var lastTouch = 0;
@@ -457,7 +547,6 @@ struct WebView: UIViewRepresentable {
         """#
         return js
     }
-
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         private let model: WebViewModel
         private weak var webView: WKWebView?
