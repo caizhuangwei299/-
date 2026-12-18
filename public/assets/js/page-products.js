@@ -623,7 +623,9 @@
     let saving = false;
     let forceClose = false;
     let editImages = [];
-    let previewTimer = null;
+    let uploadJobs = [];     // 上传中的占位：{ id, name, preview }
+    let uploadSeq = 0;
+    let uploading = 0;
     let alive = true;
 
     const drawer = Modal.open({
@@ -632,7 +634,11 @@
       subtitle: 'ID ' + id,
       body: '<div class="sk-list"><div class="sk sk-line" style="width:60%;height:14px"></div><div class="sk-lines" style="margin-top:10px"><div class="sk sk-line" style="width:100%"></div><div class="sk sk-line" style="width:86%"></div><div class="sk sk-line" style="width:70%"></div></div></div>',
       footer: '<button type="button" class="btn btn-ghost" data-act="close">关闭</button>',
-      onClose: function () { alive = false; clearTimeout(previewTimer); },
+      onClose: function () {
+        alive = false;
+        uploadJobs.forEach(function (j) { if (j.preview) { try { URL.revokeObjectURL(j.preview); } catch (e) {} } });
+        uploadJobs = [];
+      },
       onBeforeClose: function () {
         if (forceClose) return true;
         if (mode === 'edit' && dirty && !saving) {
@@ -658,17 +664,61 @@
         if (cell && detail) {
           openLightbox(detailImages(detail), Number(cell.dataset.imgIndex) || 0);
         }
-      } else {
-        const del = e.target.closest('[data-del-img]');
-        if (del) {
-          const i = Number(del.dataset.delImg);
-          const ta = drawer.body.querySelector('#peImages');
-          const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
-          lines.splice(i, 1);
-          ta.value = lines.join('\n');
+        return;
+      }
+      /* —— 编辑模式：图片管理 —— */
+      if (e.target.closest('[data-act="img-pick"]')) { triggerFilePick(); return; }
+      const del = e.target.closest('[data-del-img]');
+      if (del) {
+        const i = Number(del.dataset.delImg);
+        if (i >= 0 && i < editImages.length) {
+          editImages.splice(i, 1);
           dirty = true;
           renderEditPreview();
         }
+        return;
+      }
+      const mv = e.target.closest('[data-move-img]');
+      if (mv) {
+        const i = Number(mv.dataset.moveImg);
+        const dir = Number(mv.dataset.dir) || 1;
+        const j = i + dir;
+        if (i >= 0 && j >= 0 && i < editImages.length && j < editImages.length) {
+          const t = editImages[i]; editImages[i] = editImages[j]; editImages[j] = t;
+          dirty = true;
+          renderEditPreview();
+        }
+        return;
+      }
+      const thumb = e.target.closest('.img-edit-item:not(.is-uploading) img');
+      if (thumb && editImages.length) {
+        const cell = thumb.closest('.img-edit-item');
+        const cells = U.$$('.img-edit-item:not(.is-uploading)', drawer.body.querySelector('#pePreview'));
+        const idx = cells.indexOf(cell);
+        if (idx >= 0) openLightbox(editImages, idx);
+        return;
+      }
+      if (e.target.closest('[data-act="img-link-toggle"]')) {
+        const row = drawer.body.querySelector('#peLinkRow');
+        if (row) {
+          row.hidden = !row.hidden;
+          if (!row.hidden) { const inp = row.querySelector('#peImgUrl'); if (inp) inp.focus(); }
+        }
+        return;
+      }
+      if (e.target.closest('[data-act="img-link-add"]')) { addImageByUrl(); return; }
+    });
+    drawer.body.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'peFile') {
+        const files = Array.prototype.slice.call(e.target.files || []);
+        e.target.value = '';
+        if (files.length) handlePickedFiles(files);
+      }
+    });
+    drawer.body.addEventListener('keydown', function (e) {
+      if (e.target && e.target.id === 'peImgUrl' && e.key === 'Enter') {
+        e.preventDefault();
+        addImageByUrl();
       }
     });
     drawer.foot.addEventListener('click', function (e) {
@@ -685,10 +735,6 @@
     drawer.body.addEventListener('input', function (e) {
       if (mode !== 'edit') return;
       dirty = true;
-      if (e.target.id === 'peImages') {
-        clearTimeout(previewTimer);
-        previewTimer = setTimeout(renderEditPreview, 120);
-      }
     });
 
     /* -------- 首次加载详情 -------- */
@@ -845,9 +891,20 @@
             '<input class="input" id="peStock" type="number" step="1" min="0" inputmode="numeric" value="' + U.esc(stock != null ? stock : '') + '" placeholder="总库存数量"></div>' +
           '<div class="field span-all"><label for="peContent">商品描述<span class="req">*</span></label>' +
             '<textarea class="textarea" id="peContent" rows="6" placeholder="请输入商品描述，支持换行">' + U.esc(content) + '</textarea></div>' +
-          '<div class="field span-all"><label for="peImages">商品图片链接<span class="req">*</span></label>' +
-            '<textarea class="textarea" id="peImages" rows="3" placeholder="每行一个图片链接">' + U.esc(editImages.join('\n')) + '</textarea>' +
-            '<div class="img-edit-grid" id="pePreview"></div>' +
+          '<div class="field span-all"><label for="peFile">商品图片<span class="req">*</span></label>' +
+            '<div class="img-mgr" id="peImgMgr">' +
+              '<div class="img-edit-grid" id="pePreview"></div>' +
+              '<div class="img-mgr-bar">' +
+                '<button type="button" class="img-link-btn" data-act="img-link-toggle">' + U.icon('plus') + '粘贴图片链接</button>' +
+                '<span class="img-mgr-count" id="peImgCount"></span>' +
+              '</div>' +
+              '<div class="img-link-row" id="peLinkRow" hidden>' +
+                '<input class="input" id="peImgUrl" type="url" inputmode="url" placeholder="粘贴图片链接（https://…），回车添加" autocomplete="off" aria-label="图片链接">' +
+                '<button type="button" class="btn btn-soft btn-sm" data-act="img-link-add">添加</button>' +
+              '</div>' +
+              '<input type="file" id="peFile" accept="image/*" multiple hidden>' +
+              '<div class="field-hint">点击「上传图片」拍照或从相册选择，自动压缩后存入云端图床；第一张为封面，最多 ' + MAX_IMAGES + ' 张。</div>' +
+            '</div>' +
           '</div>' +
         '</div>' +
         skuHtml
@@ -859,17 +916,196 @@
       renderEditPreview();
     }
 
+    /* -------- 图片管理：预览 / 上传 / 排序 / 链接添加 -------- */
     function renderEditPreview() {
       const wrap = drawer.body.querySelector('#pePreview');
       if (!wrap) return;
-      const ta = drawer.body.querySelector('#peImages');
-      const lines = ta.value.split('\n').map(s => s.trim()).filter(Boolean);
-      if (!lines.length) { wrap.innerHTML = '<div class="img-edit-empty">暂无图片，请在上方粘贴图片链接</div>'; return; }
-      wrap.innerHTML = lines.map((u, i) =>
-        '<div class="img-edit-item">' +
+      let html = '';
+      editImages.forEach(function (u, i) {
+        html += '<div class="img-edit-item' + (i === 0 ? ' is-cover' : '') + '">' +
           '<img src="' + U.esc(U.imgUrl(u)) + '" loading="lazy" decoding="async" alt="" onerror="this.onerror=null;this.style.opacity=.25">' +
+          (i === 0 ? '<span class="img-cover-tag">封面</span>' : '<span class="img-idx-tag">' + (i + 1) + '</span>') +
           '<button type="button" class="img-del" data-del-img="' + i + '" aria-label="删除第 ' + (i + 1) + ' 张图片">' + U.icon('x') + '</button>' +
-        '</div>').join('');
+          '<div class="img-moves">' +
+            (i > 0 ? '<button type="button" class="img-move" data-move-img="' + i + '" data-dir="-1" aria-label="前移一张">' + U.icon('chevL') + '</button>' : '<span></span>') +
+            (i < editImages.length - 1 ? '<button type="button" class="img-move" data-move-img="' + i + '" data-dir="1" aria-label="后移一张">' + U.icon('chevR') + '</button>' : '<span></span>') +
+          '</div>' +
+        '</div>';
+      });
+      uploadJobs.forEach(function (j) {
+        html += '<div class="img-edit-item is-uploading" title="' + U.esc(j.name || '') + '">' +
+          (j.preview ? '<img src="' + U.esc(j.preview) + '" alt="">' : '') +
+          '<div class="img-up-mask"><span class="spinner"></span><span>上传中</span></div>' +
+        '</div>';
+      });
+      if (editImages.length + uploadJobs.length < MAX_IMAGES) {
+        html += '<button type="button" class="img-add-tile" data-act="img-pick" aria-label="上传图片">' + U.icon('plus') + '<span>上传图片</span></button>';
+      }
+      wrap.innerHTML = html;
+      const cnt = drawer.body.querySelector('#peImgCount');
+      if (cnt) cnt.textContent = uploadJobs.length
+        ? (editImages.length + ' / ' + MAX_IMAGES + ' · 上传中 ' + uploadJobs.length)
+        : (editImages.length + ' / ' + MAX_IMAGES);
+    }
+
+    function triggerFilePick() {
+      if (editImages.length + uploadJobs.length >= MAX_IMAGES) {
+        Toast.error('商品图片最多 ' + MAX_IMAGES + ' 张');
+        return;
+      }
+      const input = drawer.body.querySelector('#peFile');
+      if (!input) return;
+      input.value = '';
+      input.click();
+    }
+
+    function addImageByUrl() {
+      const input = drawer.body.querySelector('#peImgUrl');
+      if (!input) return;
+      const raw = String(input.value || '').trim();
+      if (!raw) { input.focus(); return; }
+      if (!/^https?:\/\/\S+$/i.test(raw)) {
+        Toast.error('请输入以 http(s):// 开头的图片链接');
+        input.focus();
+        return;
+      }
+      if (editImages.indexOf(raw) !== -1) { Toast.error('该图片链接已添加过'); input.select(); return; }
+      if (editImages.length + uploadJobs.length >= MAX_IMAGES) { Toast.error('商品图片最多 ' + MAX_IMAGES + ' 张'); return; }
+      editImages.push(raw);
+      input.value = '';
+      dirty = true;
+      renderEditPreview();
+      Toast.success('已添加图片链接');
+    }
+
+    function handlePickedFiles(files) {
+      const room = MAX_IMAGES - editImages.length - uploadJobs.length;
+      if (room <= 0) { Toast.error('商品图片最多 ' + MAX_IMAGES + ' 张'); return; }
+      const imgs = files.filter(function (f) {
+        return f && (/^image\//i.test(f.type || '') || /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name || ''));
+      });
+      if (!imgs.length) { Toast.error('请选择图片文件（JPG / PNG / WebP 等）'); return; }
+      let list = imgs;
+      if (list.length > room) {
+        Toast.error('最多 ' + MAX_IMAGES + ' 张，已保留前 ' + room + ' 张');
+        list = list.slice(0, room);
+      }
+      list.forEach(queueUpload);
+    }
+
+    /* 压缩：最长边 1600px、转 JPEG、超过 1.2MB 逐级降质量 */
+    function compressImage(file) {
+      return loadBitmap(file).then(function (src) {
+        const w0 = src.width || src.naturalWidth || 0;
+        const h0 = src.height || src.naturalHeight || 0;
+        if (!w0 || !h0) throw new Error('无法读取图片尺寸');
+        const MAX_SIDE = 1600;
+        const scale = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+        const cw = Math.max(1, Math.round(w0 * scale));
+        const ch = Math.max(1, Math.round(h0 * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('当前环境不支持图片处理');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(src, 0, 0, cw, ch);
+        if (src.close) { try { src.close(); } catch (e) {} }
+        const toBlob = function (q) {
+          return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', q); });
+        };
+        return toBlob(0.86).then(function (blob) {
+          if (!blob) throw new Error('图片压缩失败');
+          return (function shrink(b, q) {
+            if (!b || b.size <= 1.2 * 1024 * 1024 || q <= 0.6) return Promise.resolve(b);
+            return toBlob(Math.round((q - 0.1) * 100) / 100).then(function (nb) { return shrink(nb || b, q - 0.1); });
+          })(blob, 0.86);
+        });
+      });
+    }
+
+    function loadBitmap(file) {
+      if (typeof createImageBitmap === 'function') {
+        return createImageBitmap(file).catch(function () { return loadImageEl(file); });
+      }
+      return loadImageEl(file);
+    }
+
+    function loadImageEl(file) {
+      return new Promise(function (resolve, reject) {
+        let url = '';
+        try { url = URL.createObjectURL(file); } catch (e) { reject(new Error('无法读取该文件')); return; }
+        const img = new Image();
+        img.onload = function () {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          resolve(img);
+        };
+        img.onerror = function () {
+          try { URL.revokeObjectURL(url); } catch (e) {}
+          reject(new Error('无法识别该图片格式（HEIC 等请转成 JPG 或截图后再上传）'));
+        };
+        img.src = url;
+      });
+    }
+
+    function uploadBlob(blob) {
+      const cfg = Config.get();
+      const base = String(cfg.workerUrl || '').trim().replace(/\/+$/, '');
+      const headers = { 'Content-Type': blob.type || 'image/jpeg' };
+      const token = String(cfg.accessToken || '').trim();
+      if (token) headers['X-Access-Token'] = token;
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, 30000);
+      return fetch(base + '/api/upload', { method: 'POST', headers: headers, body: blob, cache: 'no-store', signal: ctrl.signal })
+        .then(function (resp) {
+          return resp.text().then(function (text) {
+            clearTimeout(timer);
+            let j = null;
+            try { j = JSON.parse(text); } catch (e) {}
+            if (!j || typeof j !== 'object') throw new Error('上传服务返回异常（HTTP ' + resp.status + '），请确认已部署 /api/upload');
+            if (j.code !== 0) throw new Error(j.msg || ('上传失败（code ' + j.code + '）'));
+            if (!j.data || !j.data.url) throw new Error('上传服务未返回图片地址');
+            return j.data.url;
+          });
+        })
+        .catch(function (err) {
+          clearTimeout(timer);
+          if (err && (err.name === 'AbortError' || err.name === 'TimeoutError')) throw new Error('上传超时，请检查网络后重试');
+          if (err && err.message) throw err;
+          throw new Error('无法连接上传服务');
+        });
+    }
+
+    function queueUpload(file) {
+      const job = { id: 'j' + (++uploadSeq), name: file.name || '图片', preview: '' };
+      try { job.preview = URL.createObjectURL(file); } catch (e) {}
+      uploadJobs.push(job);
+      uploading++;
+      dirty = true;
+      renderEditPreview();
+      compressImage(file)
+        .then(function (blob) { return uploadBlob(blob); })
+        .then(function (url) {
+          const i = uploadJobs.indexOf(job);
+          if (i >= 0) uploadJobs.splice(i, 1);
+          if (editImages.length < MAX_IMAGES) {
+            editImages.push(url);
+            dirty = true;
+            if (alive) Toast.success('图片已上传');
+          }
+        })
+        .catch(function (e) {
+          const i = uploadJobs.indexOf(job);
+          if (i >= 0) uploadJobs.splice(i, 1);
+          if (alive) Toast.error('图片上传失败：' + ((e && e.message) || '未知错误'));
+        })
+        .then(function () {
+          if (job.preview) { try { URL.revokeObjectURL(job.preview); } catch (e) {} }
+          uploading = Math.max(0, uploading - 1);
+          if (alive) renderEditPreview();
+        });
     }
 
     /* -------- 轻量改库存（/product/edit/stock，不动价格与其他信息） -------- */
@@ -992,7 +1228,6 @@
       const priceStr = body.querySelector('#pePrice').value.trim();
       const stockStr = body.querySelector('#peStock').value.trim();
       const content = body.querySelector('#peContent').value.trim();
-      const images = body.querySelector('#peImages').value.split('\n').map(s => s.trim()).filter(Boolean);
       const storeName = String(Config.get().storeName || '').trim();
 
       const fail = function (msg, sel) {
@@ -1006,8 +1241,10 @@
       const stockNum = parseInt(stockStr, 10);
       if (stockStr === '' || !isFinite(stockNum) || stockNum < 0) return fail('请填写正确的商品总库存', '#peStock');
       if (!content) return fail('请填写商品描述', '#peContent');
-      if (!images.length) return fail('商品图片至少需要保留 1 张', '#peImages');
-      if (images.length > MAX_IMAGES) return fail('商品图片最多只能 ' + MAX_IMAGES + ' 张（当前 ' + images.length + ' 张）', '#peImages');
+      if (uploading > 0 || uploadJobs.length) return fail('图片正在上传，请等待上传完成后再保存');
+      const images = editImages.slice();
+      if (!images.length) return fail('商品图片至少需要保留 1 张');
+      if (images.length > MAX_IMAGES) return fail('商品图片最多只能 ' + MAX_IMAGES + ' 张（当前 ' + images.length + ' 张）');
       if (!storeName) return fail('请先在「系统设置」中填写店铺名称');
 
       const d = detail || {};
