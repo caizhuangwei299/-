@@ -150,9 +150,80 @@ final class WebViewModel: ObservableObject {
 }
 
 /* =========================================================
-   禁止缩放的 WKWebView：关闭双击放大与双指缩放
+   缩放锁 WKWebView：
+   · 手势层：禁双击、禁捏合
+   · 滚动层：min/maxZoomScale 锁 1、bouncesZoom 关闭
+   · 运行时：KVO 监听 zoomScale，任何缩放立刻压回 1
+   · 键盘层：聚焦输入框 / 键盘弹出时多次扫查复位
    ========================================================= */
 final class NoZoomWebView: WKWebView {
+    private var zoomObserver: NSKeyValueObservation?
+    private var keyboardObservers: [NSObjectProtocol] = []
+    private var isResettingZoom = false
+
+    override init(frame: CGRect, configuration: WKWebViewConfiguration) {
+        super.init(frame: frame, configuration: configuration)
+        installZoomLock()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        installZoomLock()
+    }
+
+    deinit {
+        zoomObserver?.invalidate()
+        keyboardObservers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    private func installZoomLock() {
+        scrollView.bouncesZoom = false
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = 1
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+
+        zoomObserver = scrollView.observe(\.zoomScale, options: [.new]) { [weak self] sv, _ in
+            guard let self = self, !self.isResettingZoom, sv.zoomScale > 1.001 else { return }
+            if Thread.isMainThread {
+                self.resetZoom(keepFocusVisible: true)
+            } else {
+                DispatchQueue.main.async { self.resetZoom(keepFocusVisible: true) }
+            }
+        }
+
+        let nc = NotificationCenter.default
+        let sweep: (Notification) -> Void = { [weak self] _ in self?.scheduleZoomSweep() }
+        keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main, using: sweep))
+        keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main, using: sweep))
+        keyboardObservers.append(nc.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main, using: sweep))
+    }
+
+    /* 键盘弹出 / 输入框聚焦后，网页会自动放大；多次扫查强制压回原始比例 */
+    private func scheduleZoomSweep() {
+        for delay in [0.02, 0.1, 0.25, 0.5, 0.9, 1.5, 2.5] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.resetZoom(keepFocusVisible: true)
+            }
+        }
+    }
+
+    func resetZoom(keepFocusVisible: Bool = false) {
+        guard !isResettingZoom else { return }
+        let sv = scrollView
+        if sv.minimumZoomScale != 1 { sv.minimumZoomScale = 1 }
+        if sv.maximumZoomScale != 1 { sv.maximumZoomScale = 1 }
+        guard sv.zoomScale > 1.001 else { return }
+        isResettingZoom = true
+        sv.bouncesZoom = false
+        sv.setZoomScale(1, animated: false)
+        isResettingZoom = false
+        if keepFocusVisible {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+                self?.evaluateJavaScript("try{var a=document.activeElement;if(a&&a.scrollIntoView&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'))a.scrollIntoView({block:'center',inline:'nearest'});}catch(e){}", completionHandler: nil)
+            }
+        }
+    }
+
     override func addGestureRecognizer(_ gestureRecognizer: UIGestureRecognizer) {
         if gestureRecognizer is UIPinchGestureRecognizer {
             gestureRecognizer.isEnabled = false
@@ -167,10 +238,12 @@ final class NoZoomWebView: WKWebView {
         hardenZoomGestures()
     }
 
-    /* 递归关闭 WebKit 内部的缩放手势（双击 / 捏合） */
+    /* 递归关闭 WebKit 内部的缩放手势（双击 / 捏合），并持续锁住缩放范围 */
     func hardenZoomGestures() {
-        scrollView.bouncesZoom = false
-        scrollView.pinchGestureRecognizer?.isEnabled = false
+        if scrollView.bouncesZoom { scrollView.bouncesZoom = false }
+        if scrollView.minimumZoomScale != 1 { scrollView.minimumZoomScale = 1 }
+        if scrollView.maximumZoomScale != 1 { scrollView.maximumZoomScale = 1 }
+        if scrollView.pinchGestureRecognizer?.isEnabled == true { scrollView.pinchGestureRecognizer?.isEnabled = false }
         func walk(_ v: UIView) {
             v.gestureRecognizers?.forEach { g in
                 if g is UIPinchGestureRecognizer && g.isEnabled { g.isEnabled = false }
@@ -247,6 +320,11 @@ struct WebView: UIViewRepresentable {
 
     /* 首帧前注入：标记原生环境、隐藏网页自带底部导航、禁止缩放与聚焦放大（仅 App 内生效） */
     static func nativeShellScript() -> WKUserScript {
+        return WKUserScript(source: nativeShellJS(), injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
+
+    /* 同一段脚本：首帧注入 + didCommit / didFinish 再直接执行一次兜底，确保必定生效 */
+    static func nativeShellJS() -> String {
         let css = """
         html.is-native .tabbar{display:none!important}
         html.is-native{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}
@@ -289,10 +367,14 @@ struct WebView: UIViewRepresentable {
             lockViewport();
             return true;
           }
+          window.__xgjNoZoom = boot;
           boot();
           if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', boot, { once: true });
+            document.addEventListener('load', boot, { once: true });
           }
+          /* 输入框聚焦后再兜底重刷一次样式，防止 16px 规则被晚加载的样式覆盖 */
+          document.addEventListener('focusin', boot, { passive: true, capture: true });
           /* 兜底：禁双指缩放与双击放大 */
           ['gesturestart','gesturechange','gestureend'].forEach(function(n){
             document.addEventListener(n, function(e){ e.preventDefault(); }, { passive: false, capture: true });
@@ -309,7 +391,7 @@ struct WebView: UIViewRepresentable {
           }, { passive: false, capture: true });
         })();
         """#
-        return WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        return js
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
@@ -354,11 +436,24 @@ struct WebView: UIViewRepresentable {
             }
         }
 
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            webView.evaluateJavaScript(WebView.nativeShellJS(), completionHandler: nil)
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             webView.scrollView.refreshControl?.endRefreshing()
-            (webView as? NoZoomWebView)?.hardenZoomGestures()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak webView] in
-                (webView as? NoZoomWebView)?.hardenZoomGestures()
+            if let nz = webView as? NoZoomWebView {
+                nz.hardenZoomGestures()
+                nz.resetZoom()
+            }
+            webView.evaluateJavaScript(WebView.nativeShellJS(), completionHandler: nil)
+            for delay in [0.3, 1.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak webView] in
+                    if let nz = webView as? NoZoomWebView {
+                        nz.hardenZoomGestures()
+                        nz.resetZoom()
+                    }
+                }
             }
             model.pushInsets()
             model.hideLaunch()
@@ -496,6 +591,12 @@ private struct TabPressStyle: ButtonStyle {
 struct LaunchView: View {
     @State private var breathing = false
 
+    private var appVersion: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        return "v\(short) (\(build))"
+    }
+
     var body: some View {
         ZStack {
             LinearGradient(
@@ -529,6 +630,10 @@ struct LaunchView: View {
                 Text("闲鱼卖家工作台")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.white.opacity(0.74))
+                Text(appVersion)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.52))
+                    .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
