@@ -52,6 +52,7 @@ struct ContentView: View {
                 kBgColor.ignoresSafeArea()
 
                 WebView(model: model)
+                    .padding(.bottom, model.keyboardHeight)
                     .ignoresSafeArea(edges: .bottom)
 
                 if model.loadFailed {
@@ -75,6 +76,7 @@ struct ContentView: View {
                 model.updateSafeArea(bottom: bottom)
             }
         }
+        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }
 
@@ -87,12 +89,47 @@ final class WebViewModel: ObservableObject {
     @Published var tabBarHidden = false
     @Published var loadFailed = false
     @Published var errorText = ""
+    /* 键盘高度：WebView 高度随键盘收缩，底部弹窗/输入框自然贴在键盘上方，不再顶起整页留白 */
+    @Published var keyboardHeight: CGFloat = 0
 
     weak var webView: WKWebView?
 
     private var safeBottom: CGFloat = 0
     private let launchStart = Date()
     private var launchHideScheduled = false
+    private var kbObservers: [NSObjectProtocol] = []
+
+    init() {
+        let nc = NotificationCenter.default
+        kbObservers.append(nc.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] note in
+            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect) ?? .zero
+            let overlap = max(0, UIScreen.main.bounds.height - end.origin.y)
+            let dur = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+            withAnimation(.easeOut(duration: max(0.05, dur))) {
+                self?.keyboardHeight = overlap
+            }
+            for delay in [0.05, 0.3] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    (self?.webView as? NoZoomWebView)?.fixOverflowOffset()
+                }
+            }
+        })
+        kbObservers.append(nc.addObserver(forName: UIResponder.keyboardWillHideNotification, object: nil, queue: .main) { [weak self] note in
+            let dur = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+            withAnimation(.easeOut(duration: max(0.05, dur))) {
+                self?.keyboardHeight = 0
+            }
+            for delay in [0.05, 0.3, 0.6] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    (self?.webView as? NoZoomWebView)?.fixOverflowOffset()
+                }
+            }
+        })
+    }
+
+    deinit {
+        kbObservers.forEach { NotificationCenter.default.removeObserver($0) }
+    }
 
     func updateSafeArea(bottom: CGFloat) {
         if abs(bottom - safeBottom) > 0.5 {
@@ -181,6 +218,8 @@ final class NoZoomWebView: WKWebView {
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 1
         scrollView.pinchGestureRecognizer?.isEnabled = false
+        scrollView.panGestureRecognizer.maximumNumberOfTouches = 1
+        scrollView.isMultipleTouchEnabled = false
 
         zoomObserver = scrollView.observe(\.zoomScale, options: [.new]) { [weak self] sv, _ in
             guard let self = self, !self.isResettingZoom, sv.zoomScale > 1.001 else { return }
@@ -212,14 +251,32 @@ final class NoZoomWebView: WKWebView {
         let sv = scrollView
         if sv.minimumZoomScale != 1 { sv.minimumZoomScale = 1 }
         if sv.maximumZoomScale != 1 { sv.maximumZoomScale = 1 }
+        fixOverflowOffset()
         guard sv.zoomScale > 1.001 else { return }
         isResettingZoom = true
         sv.bouncesZoom = false
         sv.setZoomScale(1, animated: false)
         isResettingZoom = false
+        fixOverflowOffset()
         if keepFocusVisible {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in
-                self?.evaluateJavaScript("try{var a=document.activeElement;if(a&&a.scrollIntoView&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'))a.scrollIntoView({block:'center',inline:'nearest'});}catch(e){}", completionHandler: nil)
+                self?.fixOverflowOffset()
+                self?.evaluateJavaScript("try{var a=document.activeElement;if(a&&a.scrollIntoView&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT'))a.scrollIntoView({block:'nearest',inline:'nearest'});}catch(e){}", completionHandler: nil)
+            }
+        }
+    }
+
+    /* 键盘/缩放过程中 WebKit 可能把滚动偏移顶出内容范围，露出底部大片空白：超出即拉回合法范围 */
+    func fixOverflowOffset() {
+        let sv = scrollView
+        let minY = -sv.adjustedContentInset.top
+        let maxY = max(minY, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
+        let y = sv.contentOffset.y
+        if y < minY - 0.5 || y > maxY + 0.5 {
+            var p = sv.contentOffset
+            p.y = min(max(y, minY), maxY)
+            if !p.y.isNaN && !p.y.isInfinite {
+                sv.setContentOffset(p, animated: false)
             }
         }
     }
@@ -244,14 +301,21 @@ final class NoZoomWebView: WKWebView {
         if scrollView.minimumZoomScale != 1 { scrollView.minimumZoomScale = 1 }
         if scrollView.maximumZoomScale != 1 { scrollView.maximumZoomScale = 1 }
         if scrollView.pinchGestureRecognizer?.isEnabled == true { scrollView.pinchGestureRecognizer?.isEnabled = false }
+        if scrollView.panGestureRecognizer.maximumNumberOfTouches != 1 { scrollView.panGestureRecognizer.maximumNumberOfTouches = 1 }
         func walk(_ v: UIView) {
+            if v.isMultipleTouchEnabled { v.isMultipleTouchEnabled = false }
+            if v is UIScrollView, let sc = v as? UIScrollView {
+                if sc.bouncesZoom { sc.bouncesZoom = false }
+                if sc.maximumZoomScale != 1 { sc.maximumZoomScale = 1 }
+                if sc.panGestureRecognizer.maximumNumberOfTouches != 1 { sc.panGestureRecognizer.maximumNumberOfTouches = 1 }
+            }
             v.gestureRecognizers?.forEach { g in
                 if g is UIPinchGestureRecognizer && g.isEnabled { g.isEnabled = false }
                 if let tap = g as? UITapGestureRecognizer, tap.numberOfTapsRequired >= 2, g.isEnabled { g.isEnabled = false }
             }
             for sub in v.subviews { walk(sub) }
         }
-        walk(scrollView)
+        walk(self)
     }
 }
 
