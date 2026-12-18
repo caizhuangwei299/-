@@ -150,6 +150,39 @@ final class WebViewModel: ObservableObject {
 }
 
 /* =========================================================
+   禁止缩放的 WKWebView：关闭双击放大与双指缩放
+   ========================================================= */
+final class NoZoomWebView: WKWebView {
+    override func addGestureRecognizer(_ gestureRecognizer: UIGestureRecognizer) {
+        if gestureRecognizer is UIPinchGestureRecognizer {
+            gestureRecognizer.isEnabled = false
+        } else if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTapsRequired >= 2 {
+            gestureRecognizer.isEnabled = false
+        }
+        super.addGestureRecognizer(gestureRecognizer)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        hardenZoomGestures()
+    }
+
+    /* 递归关闭 WebKit 内部的缩放手势（双击 / 捏合） */
+    func hardenZoomGestures() {
+        scrollView.bouncesZoom = false
+        scrollView.pinchGestureRecognizer?.isEnabled = false
+        func walk(_ v: UIView) {
+            v.gestureRecognizers?.forEach { g in
+                if g is UIPinchGestureRecognizer && g.isEnabled { g.isEnabled = false }
+                if let tap = g as? UITapGestureRecognizer, tap.numberOfTapsRequired >= 2, g.isEnabled { g.isEnabled = false }
+            }
+            for sub in v.subviews { walk(sub) }
+        }
+        walk(scrollView)
+    }
+}
+
+/* =========================================================
    WKWebView 封装
    ========================================================= */
 struct WebView: UIViewRepresentable {
@@ -168,7 +201,7 @@ struct WebView: UIViewRepresentable {
         ucc.addUserScript(WebView.nativeShellScript())
         config.userContentController = ucc
 
-        let wv = WKWebView(frame: .zero, configuration: config)
+        let wv = NoZoomWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
         wv.allowsBackForwardNavigationGestures = false
@@ -177,6 +210,8 @@ struct WebView: UIViewRepresentable {
         wv.scrollView.contentInsetAdjustmentBehavior = .never
         wv.scrollView.showsVerticalScrollIndicator = false
         wv.scrollView.delaysContentTouches = false
+        wv.scrollView.bouncesZoom = false
+        wv.scrollView.pinchGestureRecognizer?.isEnabled = false
 
         let bg = UIColor(red: 0.909, green: 0.933, blue: 0.969, alpha: 1)
         wv.isOpaque = false
@@ -210,18 +245,70 @@ struct WebView: UIViewRepresentable {
         uiView.stopLoading()
     }
 
-    /* 首帧前注入：标记原生环境、隐藏网页自带底部导航（避免闪一下） */
+    /* 首帧前注入：标记原生环境、隐藏网页自带底部导航、禁止缩放与聚焦放大（仅 App 内生效） */
     static func nativeShellScript() -> WKUserScript {
-        let css = "html.is-native .tabbar{display:none!important}"
+        let css = """
+        html.is-native .tabbar{display:none!important}
+        html.is-native{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}
+        html.is-native,html.is-native body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+        html.is-native,html.is-native *{touch-action:manipulation}
+        html.is-native input,html.is-native textarea,html.is-native select{font-size:16px!important;-webkit-text-size-adjust:100%!important;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+        html.is-native input[type=checkbox],html.is-native input[type=radio]{font-size:inherit!important}
+        html.is-native code,html.is-native pre{-webkit-user-select:text;user-select:text}
+        """
         var cssLiteral = "\"\""
         if let data = try? JSONSerialization.data(withJSONObject: [css]),
            let arr = String(data: data, encoding: .utf8),
            arr.count > 2 {
             cssLiteral = String(arr.dropFirst().dropLast())
         }
-        let js = "(function(){document.documentElement.classList.add('is-native');" +
-            "var s=document.createElement('style');s.textContent=\(cssLiteral);" +
-            "(document.head||document.documentElement).appendChild(s);})();"
+        let js = #"""
+        function lockViewport(){
+            try {
+              var m = document.querySelector('meta[name=viewport]');
+              if (!m) {
+                m = document.createElement('meta');
+                m.setAttribute('name', 'viewport');
+                (document.head || document.documentElement).appendChild(m);
+              }
+              m.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover');
+            } catch (e) {}
+          }
+          function boot(){
+            var de = document.documentElement;
+            if (!de) return false;
+            try {
+              de.classList.add('is-native');
+              if (!document.getElementById('xgj-native-nozoom')) {
+                var s = document.createElement('style');
+                s.id = 'xgj-native-nozoom';
+                s.textContent = \#(cssLiteral);
+                (document.head || de).appendChild(s);
+              }
+            } catch (e) {}
+            lockViewport();
+            return true;
+          }
+          boot();
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot, { once: true });
+          }
+          /* 兜底：禁双指缩放与双击放大 */
+          ['gesturestart','gesturechange','gestureend'].forEach(function(n){
+            document.addEventListener(n, function(e){ e.preventDefault(); }, { passive: false, capture: true });
+          });
+          document.addEventListener('touchstart', function(e){
+            if (e.touches && e.touches.length > 1) e.preventDefault();
+          }, { passive: false, capture: true });
+          var lastTouch = 0;
+          document.addEventListener('touchend', function(e){
+            if (e.touches && e.touches.length > 0) return;
+            var now = Date.now();
+            if (now - lastTouch <= 320) e.preventDefault();
+            lastTouch = now;
+          }, { passive: false, capture: true });
+        })();
+        """#
         return WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true)
     }
 
@@ -269,6 +356,10 @@ struct WebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             webView.scrollView.refreshControl?.endRefreshing()
+            (webView as? NoZoomWebView)?.hardenZoomGestures()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak webView] in
+                (webView as? NoZoomWebView)?.hardenZoomGestures()
+            }
             model.pushInsets()
             model.hideLaunch()
         }
