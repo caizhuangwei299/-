@@ -89,8 +89,19 @@ git push -u origin main
 | `ACCESS_TOKEN` | 推荐 | **Secret（加密）** | 访问口令，防止别人拿你的 Pages 域名白嫖接口额度。设置后打开工作台 → 右上角头像 → 系统设置 → 填写相同的「访问口令」 |
 | `CACHE_TTL_SECONDS` | 可选 | Text | 只读接口边缘缓存秒数，默认 `300`；`0` 关闭缓存 |
 | `API_BASE` | 可选 | Text | 闲管家接口地址，默认 `https://open.goofish.pro` |
+| `IMG_PUBLIC_BASE` | 可选 | Text | 上传图片后返回的访问地址前缀（如 `https://<项目名>.pages.dev`）；不填则用上传请求的站点地址 |
 
 配置完成后到 **Deployments** 里对最新部署点 **Retry deployment**（环境变量变更需要重新部署才生效）。
+
+**图片存储（编辑商品上传照片用）**：在 Cloudflare 控制台 → **存储和数据库 → Workers KV** 新建命名空间（如 `xgj-images`），把命名空间 ID 填到仓库根目录 `wrangler.toml` 的 `[[kv_namespaces]]`：
+
+```toml
+[[kv_namespaces]]
+binding = "IMG_KV"
+id = "你的KV命名空间ID"
+```
+
+推送后自动重新部署生效。`wrangler.toml` 是 Pages 配置的唯一来源，使用后控制台里的「绑定」为只读。不需要上传功能时删掉这段即可（编辑商品仍可用「粘贴图片链接」）。KV 免费额度：1GB 存储、每天 1000 次写入 / 10 万次读取，按前端压缩后约 100~300KB/张计算，够存数千张图片。
 
 也可以用命令行设置 Secret：
 
@@ -151,6 +162,20 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 
 健康检查 / 测速，返回纯文本 `ok`；若配置了 `ACCESS_TOKEN` 则需带 `X-Access-Token` 请求头，否则返回 401 JSON。
 
+### `POST /api/upload`（商品图片上传）
+
+请求体为图片原始二进制，`Content-Type` 仅支持 `image/jpeg`、`image/png`、`image/webp`（服务端上限 4MB；前端会先把照片压缩成最长边 1600px 的 JPEG）。若配置了 `ACCESS_TOKEN` 需带 `X-Access-Token`。成功返回：
+
+```json
+{ "code": 0, "msg": "OK", "data": { "id": "pmx...", "url": "https://<站点>/api/img/pmx...", "key": "img/pmx...", "size": 121036, "type": "image/jpeg" } }
+```
+
+图片写入 KV 绑定 `IMG_KV`（键 `img/<id>`），服务端会校验文件头魔数，拒绝伪装成图片的其它内容。
+
+### `GET /api/img/<id>`
+
+公开读取上传的图片（id 为随机串、不可枚举），返回 `Cache-Control: public, max-age=31536000, immutable` 与 `ETag`（支持 `If-None-Match` 304）；不存在返回 404 JSON。
+
 ### 后端做了什么
 
 1. **签名**：`sign = md5(AppKey + "," + md5(stableStringify(body)) + "," + timestamp + "," + AppSecret)`，请求 `https://open.goofish.pro{path}?appid=...&timestamp=...&sign=...`，POST JSON body。
@@ -165,7 +190,7 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 
 | 页面 | 说明 |
 | --- | --- |
-| 商品管理 | 状态筛选、本页搜索、置顶、缩略图懒加载（每个商品按需请求 1 次详情，并发 2）、规格面板就地改价/改库存、抽屉编辑商品（含多规格、图片、上下架）、上下架确认 |
+| 商品管理 | 状态筛选、本页搜索、置顶、缩略图懒加载（每个商品按需请求 1 次详情，并发 2）、规格面板就地改价/改库存、抽屉编辑商品（标题/价格/库存/描述/多规格/图片）、**编辑商品时上传照片**（多选、自动压缩、上传中占位、封面角标、左右调序、删除、粘贴链接添加，最多 9 张，存 Cloudflare KV 图床）、上下架确认、待发布商品删除 |
 | 订单管理 | 状态下拉筛选、订单号精确查询、本页关键词筛选、行内展开明细 |
 | 售后管理 | 状态/类型筛选；同意退款（含退货地址表单并记忆）、拒绝（先拉拒绝原因列表）、售后详情 |
 | 卡密管理 | 卡种 / 分类两个标签页；卡种编辑、删除、查看；批量导入卡密（每行一条，成本元→分，>500 条二次确认）；分类新建/编辑/删除 |
