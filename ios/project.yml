@@ -27,8 +27,8 @@ targets:
       properties:
         CFBundleDisplayName: 闲管家
         CFBundleName: 闲管家
-        CFBundleShortVersionString: "1.1.2"
-        CFBundleVersion: "4"
+        CFBundleShortVersionString: "1.1.3"
+        CFBundleVersion: "5"
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: LaunchBg
