@@ -188,7 +188,9 @@ final class LocalServer {
     /* ================= 路由：静态资源 / API 代理 ================= */
 
     private func dispatch(_ req: Request, _ conn: NWConnection) {
-        if req.target.hasPrefix("/api/") {
+        let target = req.target
+        /* /api/* 与 /ping（中转服务连通性测试）都转发到线上；其余按本地静态资源处理 */
+        if target.hasPrefix("/api/") || target == "/ping" || target.hasPrefix("/ping?") {
             proxy(req, conn)
         } else {
             serveStatic(req, conn)
