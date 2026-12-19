@@ -3,10 +3,10 @@ import Network
 
 /* =========================================================
    半离线本地服务（Hybrid Local Server）
-   · 把打包进 App 的 WebAssets（index.html / stock.html / assets/**）
+   · 把打包进 App 的 WebAssets（index.html / stock.html / assets/ 目录）
      以 http://127.0.0.1:<port>/ 提供，WKWebView 加载本地页面，断网也能打开界面；
-   · /api/** 请求反向代理到线上 https://ooxianyu.pages.dev
-     （/api/gw 中转、/api/upload 图床上传、/api/img/** 图片读取等）；
+   · /api/ 下的请求反向代理到线上 https://ooxianyu.pages.dev
+     （/api/gw 中转、/api/upload 图床上传、/api/img/... 图片读取等）；
    · 断网时代理返回 502 JSON，由网页层 toast 提示网络错误；
    · 端口固定从 17892 起尝试，保证 origin（含端口）稳定，localStorage 持久保留。
    ========================================================= */
