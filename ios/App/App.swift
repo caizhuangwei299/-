@@ -93,6 +93,8 @@ final class WebViewModel: ObservableObject {
     @Published var keyboardHeight: CGFloat = 0
 
     weak var webView: WKWebView?
+    /* 当前首页地址：半离线时为本地服务 http://127.0.0.1:<port>/index.html，回落时为线上地址 */
+    var homeURL: URL?
 
     private var safeBottom: CGFloat = 0
     private let launchStart = Date()
@@ -179,7 +181,7 @@ final class WebViewModel: ObservableObject {
         loadFailed = false
         errorText = ""
         guard let wv = webView else { return }
-        let url = wv.url ?? URL(string: kHomeURL)
+        let url = wv.url ?? homeURL ?? URL(string: kHomeURL)
         if let url = url {
             wv.load(URLRequest(url: url))
         }
@@ -409,8 +411,15 @@ struct WebView: UIViewRepresentable {
         context.coordinator.attach(wv)
         model.webView = wv
 
-        if let url = URL(string: kHomeURL) {
-            wv.load(URLRequest(url: url))
+        /* 半离线：优先加载 App 内置的本地网页（http://127.0.0.1:端口/index.html，断网也能打开界面）；
+           本地服务启动失败时回落线上地址 */
+        LocalServer.shared.start { port in
+            let local = port > 0 ? URL(string: "http://127.0.0.1:\(port)/index.html") : nil
+            let target = local ?? URL(string: kHomeURL)
+            model.homeURL = target
+            if let target = target {
+                wv.load(URLRequest(url: target))
+            }
         }
         // 兜底：最多显示 6 秒启动页
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak model] in
