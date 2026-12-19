@@ -12,6 +12,9 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: App
+      - path: WebAssets
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xianguanjia.app
@@ -27,8 +30,8 @@ targets:
       properties:
         CFBundleDisplayName: 闲管家
         CFBundleName: 闲管家
-        CFBundleShortVersionString: "1.1.4"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "1.2.0"
+        CFBundleVersion: "7"
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: LaunchBg
@@ -38,6 +41,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
 
 schemes:
   App:
