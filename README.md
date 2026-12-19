@@ -179,8 +179,12 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 ### 后端做了什么
 
 1. **签名**：`sign = md5(AppKey + "," + md5(stableStringify(body)) + "," + timestamp + "," + AppSecret)`，请求 `https://open.goofish.pro{path}?appid=...&timestamp=...&sign=...`，POST JSON body。
-2. **只读接口边缘缓存**（Cloudflare Cache API，默认 300 秒）：`product/list`、`product/detail`、`order/list`、`trade/refund/list`、`trade/refund/detail`、`trade/refund/refused/reason`、`kami/kind/list`、`kami/kind/info`、`kami/category/list`。按 `product / order / refund / kami` 四个分组管理「缓存代」：任意写接口成功后只自增受影响分组的缓存代，该分组所有分页/筛选/详情缓存一起立即失效（例如退款操作会同时失效 `refund` 与 `order`）；缓存写入用 `waitUntil` 放后台，不拖慢首次回源响应。响应头 `X-Proxy-Cache`（HIT/MISS/REFRESH/BYPASS/OFF）与 `X-Proxy-Age` 会暴露给前端，诊断页据此显示「命中 / 回源 / 强刷」标签。
-3. **写接口不缓存**（`product/edit`、`product/publish`、`product/downShelf`），响应带 `Cache-Control: no-store`。
+2. **只读接口边缘缓存**（Cloudflare Cache API，默认 300 秒）：`product/list`、`product/detail`、`order/list`、`trade/refund/list`、`trade/refund/detail`、`trade/refund/refused/reason`、`kami/kind/list`、`kami/kind/info`、`kami/category/list`，以及新建商品用到的 `product/category/list`、`product/pv/list`、`user/authorize/list`、`user/address/list`。按 `product / order / refund / kami` 四个分组管理「缓存代」：任意写接口成功后只自增受影响分组的缓存代，该分组所有分页/筛选/详情缓存一起立即失效（例如退款操作会同时失效 `refund` 与 `order`）；缓存写入用 `waitUntil` 放后台，不拖慢首次回源响应。响应头 `X-Proxy-Cache`（HIT/MISS/REFRESH/BYPASS/OFF）与 `X-Proxy-Age` 会暴露给前端，诊断页据此显示「命中 / 回源 / 强刷」标签。
+3. **写接口不缓存**（`product/create`、`product/edit`、`product/edit/stock`、`product/publish`、`product/downShelf`、`product/delete`、`order/ship` 等），成功后按分组失效只读缓存，响应带 `Cache-Control: no-store`。
+
+### `POST /api/open/product/create`（新建商品）
+
+工作台「新建商品」抽屉调用：必填 `item_biz_type`、`sp_biz_type`、`channel_cat_id`、`price`、`express_fee`、`stock`、`publish_shop[]`（`user_name / province / city / district / title / content / images`）。**多规格**通过 `sku_items[]`（`price` 分、`stock`、`sku_text` 如 `天数:3天`、`outer_id`）传入，此时顶层 `price` 取各规格中的最低价、`stock` 取各规格库存之和；可选 `channel_pv[]` 商品属性、`original_price`、`outer_id`、`stuff_status`、`express_way`。创建成功后商品状态为 `21`（待发布），再在列表里上架。
 4. **安全**：只允许 `/api/open/...` 形式的路径（拒绝 `..`、`//`、带 query 的路径、外部 URL），避免被当成任意代理；请求体上限 1MB；上游 25 秒超时；可选 `ACCESS_TOKEN` 访问口令（常量时间比较）。
 5. 所有响应带 `Access-Control-Allow-Origin: *`，方便你从本地 `file://` 或其他域名调用。
 
@@ -190,7 +194,7 @@ npm run dev          # 即 wrangler pages dev，默认 http://127.0.0.1:8788
 
 | 页面 | 说明 |
 | --- | --- |
-| 商品管理 | 状态筛选、本页搜索、置顶、缩略图懒加载（每个商品按需请求 1 次详情，并发 2）、规格面板就地改价/改库存、抽屉编辑商品（标题/价格/库存/描述/多规格/图片）、**编辑商品时上传照片**（多选、自动压缩、上传中占位、封面角标、左右调序、删除、粘贴链接添加，最多 9 张，存 Cloudflare KV 图床）、上下架确认、待发布商品删除 |
+| 商品管理 | 状态筛选、本页搜索、置顶、缩略图懒加载（每个商品按需请求 1 次详情，并发 2）、规格面板就地改价/改库存、抽屉编辑商品（标题/价格/库存/描述/多规格/图片）、**编辑商品时上传照片**（多选、自动压缩、上传中占位、封面角标、左右调序、删除、粘贴链接添加，最多 9 张，存 Cloudflare KV 图床）、**新建商品**（类目关键词搜索、商品属性、发布店铺、商家发货地、单规格 / 多规格 `sku_items` 批量录入、图片上传，创建后为待发布并自动切到待发布筛选）、上下架确认、待发布商品删除 |
 | 订单管理 | 状态下拉筛选、订单号精确查询、本页关键词筛选、行内展开明细 |
 | 售后管理 | 状态/类型筛选；同意退款（含退货地址表单并记忆）、拒绝（先拉拒绝原因列表）、售后详情 |
 | 卡密管理 | 卡种 / 分类两个标签页；卡种编辑、删除、查看；批量导入卡密（每行一条，成本元→分，>500 条二次确认）；分类新建/编辑/删除 |
