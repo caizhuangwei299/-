@@ -1432,7 +1432,7 @@
         '<div class="field span-all"><label for="pcSkuMode">规格</label>' +
           '<select class="select" id="pcSkuMode">' +
             '<option value="single">单规格（统一售价与库存）</option>' +
-            '<option value="multi">多规格（先填规格名，再添加属性值）</option>' +
+            '<option value="multi">多规格（先填规格名，再加属性值）</option>' +
           '</select></div>' +
       '</div>' +
 
@@ -1445,7 +1445,7 @@
       '</div>' +
 
       '<div id="pcMultiFields" class="pc-block" hidden>' +
-        '<div class="pc-hint-line">先填写<b>规格名</b>（如 等级 / 颜色 / 天数），再为它<b>添加属性值</b>（如 30级1000W）。只有一个规格名时，每个属性值单独设置售价与库存；添加多个规格名会自动组合。</div>' +
+        '<div class="pc-hint-line">先填<b>规格名</b>，再加<b>属性值</b>。一个规格名：逐个设价 / 库存；多个规格名：自动组合。</div>' +
         '<div class="pc-sku-groups" id="pcSkuGroups"></div>' +
         '<button type="button" class="btn btn-soft btn-sm pc-sku-add" data-act="pc-group-add">' + U.icon('plus') + '添加规格名</button>' +
         '<div class="pc-combos" id="pcComboWrap" hidden>' +
@@ -1453,7 +1453,7 @@
           '<div class="pc-combo-list" id="pcComboList"></div>' +
           '<div class="pc-combo-warn" id="pcComboWarn" hidden></div>' +
         '</div>' +
-        '<div class="field-hint" style="margin-top:8px">多规格时：商品售价自动取所有规格/组合中的最低价，总库存为各规格/组合库存之和；至少 2 个规格/组合（最多 ' + MAX_SKUS + ' 个）。</div>' +
+        '<div class="field-hint pc-sku-summary" style="margin-top:8px">售价自动取最低价、库存自动求和；至少 2 个、最多 ' + MAX_SKUS + ' 个规格 / 组合。</div>' +
       '</div>' +
 
       '<div class="field span-all pc-block"><label>商品图片<span class="req">*</span></label>' +
@@ -1625,9 +1625,9 @@
           '<button type="button" class="icon-btn pc-sku-del" data-act="pc-value-del" aria-label="删除此属性值">' + U.icon('x') + '</button>' +
         '</div>' +
         '<div class="pc-sku-nums"' + (multiGroup ? ' hidden' : '') + '>' +
-          '<input class="input" data-v-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价（元）" value="' + U.esc(val.price) + '" aria-label="属性值售价（元）">' +
+          '<input class="input" data-v-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价(元)" value="' + U.esc(val.price) + '" aria-label="属性值售价（元）">' +
           '<input class="input" data-v-stock type="number" step="1" min="0" max="9999" inputmode="numeric" placeholder="库存" value="' + U.esc(val.stock) + '" aria-label="属性值库存">' +
-          '<input class="input" data-v-outer type="text" maxlength="64" placeholder="编码（选填）" value="' + U.esc(val.outer) + '" aria-label="属性值编码" autocomplete="off">' +
+          '<input class="input" data-v-outer type="text" maxlength="64" placeholder="编码(选填)" value="' + U.esc(val.outer) + '" aria-label="属性值编码" autocomplete="off">' +
         '</div>' +
       '</div>';
     }
@@ -1636,11 +1636,11 @@
       return '<div class="pc-sku-group" data-group="' + g + '">' +
         '<div class="pc-group-head">' +
           '<span class="pc-group-idx">规格 ' + (g + 1) + '</span>' +
-          '<input class="input pc-group-name" data-g-name type="text" maxlength="8" placeholder="规格名，如 等级 / 颜色" value="' + U.esc(grp.name) + '" aria-label="规格名" autocomplete="off">' +
+          '<input class="input pc-group-name" data-g-name type="text" maxlength="8" placeholder="规格名，如 等级" value="' + U.esc(grp.name) + '" aria-label="规格名" autocomplete="off">' +
           (skuGroups.length > 1 ? '<button type="button" class="icon-btn pc-sku-del" data-act="pc-group-del" aria-label="删除此规格名">' + U.icon('x') + '</button>' : '') +
         '</div>' +
         '<div class="pc-group-body">' +
-          '<div class="pc-group-sub"><span>属性值</span><span class="pc-group-tip">' + (multiGroup ? '多规格名会自动组合' : '每个属性值单独设置售价与库存') + '</span></div>' +
+          '<div class="pc-group-sub"><span>属性值</span><span class="pc-group-tip">' + (multiGroup ? '自动组合' : '单独设价 / 库存') + '</span></div>' +
           grp.values.map(function (_, v) { return skuValueRowHtml(g, v, multiGroup); }).join('') +
           '<button type="button" class="btn btn-ghost btn-sm pc-value-add" data-act="pc-value-add">' + U.icon('plus') + '添加属性值</button>' +
         '</div>' +
@@ -1688,9 +1688,9 @@
         return '<div class="pc-combo-row" data-ck="' + U.esc(d.key) + '">' +
           '<div class="pc-combo-label" title="' + U.esc(d.skuText) + '">' + U.esc(d.label) + '</div>' +
           '<div class="pc-sku-nums">' +
-            '<input class="input" data-c-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价（元）" value="' + U.esc(cb.price) + '" aria-label="组合售价（元）">' +
+            '<input class="input" data-c-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价(元)" value="' + U.esc(cb.price) + '" aria-label="组合售价（元）">' +
             '<input class="input" data-c-stock type="number" step="1" min="0" max="9999" inputmode="numeric" placeholder="库存" value="' + U.esc(cb.stock) + '" aria-label="组合库存">' +
-            '<input class="input" data-c-outer type="text" maxlength="64" placeholder="编码（选填）" value="' + U.esc(cb.outer) + '" aria-label="组合编码" autocomplete="off">' +
+            '<input class="input" data-c-outer type="text" maxlength="64" placeholder="编码(选填)" value="' + U.esc(cb.outer) + '" aria-label="组合编码" autocomplete="off">' +
           '</div>' +
         '</div>';
       }).join('');
