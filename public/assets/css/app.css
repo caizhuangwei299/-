@@ -2258,3 +2258,52 @@ html.is-native .modal-overlay .modal-foot {
   .pc-combos { padding: 8px 8px 9px; border-radius: 15px; }
   .pc-group-tip { font-size: 10px; }
 }
+
+/* =========================================================
+   新建商品 v2.1：手机端多规格填写界面细化（更紧凑、分组清晰）
+   ========================================================= */
+.pc-sku-group .pc-attr-row + .pc-attr-row {
+  margin-top: 1px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(22, 30, 48, .08);
+}
+.pc-sku-nums .input { font-variant-numeric: tabular-nums; }
+.pc-sku-add {
+  height: 36px; font-size: 12px; font-weight: 600; color: var(--brand-600);
+  background: rgba(255, 255, 255, .58); border-color: rgba(47, 111, 237, .30);
+}
+.pc-sku-add:hover { background: rgba(47, 111, 237, .07); }
+.pc-value-add { background: transparent; }
+
+@media (max-width: 640px) {
+  #pcMultiFields .pc-hint-line {
+    padding: 7px 9px; font-size: 11px; line-height: 1.6;
+    margin-bottom: 7px; border-radius: 10px;
+  }
+  .pc-sku-groups { gap: 8px; }
+  .pc-sku-group { padding: 8px 9px 9px; border-radius: 14px; }
+  .pc-group-head { gap: 6px; }
+  .pc-group-idx { height: 22px; padding: 0 6px; border-radius: 7px; font-size: 10px; }
+  .pc-group-head .pc-group-name { height: 36px; font-size: 14px; border-radius: 11px; padding: 0 10px; }
+  .pc-group-head .pc-sku-del { width: 30px; height: 30px; }
+  .pc-group-body { margin-top: 7px; padding-top: 7px; gap: 7px; }
+  .pc-group-sub { font-size: 10.5px; }
+  .pc-group-sub .pc-group-tip { display: none; }   /* 手机隐藏辅助小字，减少拥挤 */
+  .pc-attr-row { gap: 5px; }
+  .pc-attr-row + .pc-attr-row { margin-top: 1px; padding-top: 8px; }
+  .pc-attr-row .pc-sku-top { gap: 4px; }
+  .pc-attr-row .pc-sku-top .input { height: 36px; font-size: 14px; border-radius: 11px; padding: 0 10px; }
+  .pc-attr-row .pc-sku-del { width: 30px; height: 30px; }
+  .pc-sku-nums { gap: 5px; }
+  .pc-attr-row .pc-sku-nums .input { height: 34px; font-size: 13px; padding: 0 8px; border-radius: 10px; }
+  .pc-value-add { height: 32px; padding: 0 11px; font-size: 12px; border-radius: 9px; }
+  .pc-sku-add { height: 36px; margin-top: 7px; font-size: 12px; border-radius: 11px; }
+  .pc-combos { margin-top: 8px; padding: 8px 9px 9px; border-radius: 14px; }
+  .pc-combos-head { margin-bottom: 4px; }
+  .pc-combo-list { gap: 6px; }
+  .pc-combo-row { padding: 7px 7px 8px; border-radius: 11px; }
+  .pc-combo-label { font-size: 11.5px; }
+  .pc-combo-row .pc-sku-nums { margin-top: 4px; }
+  .pc-combo-row .pc-sku-nums .input { height: 33px; font-size: 13px; padding: 0 8px; border-radius: 10px; }
+  .pc-sku-summary { font-size: 10.5px !important; line-height: 1.55; margin-top: 6px !important; }
+}
