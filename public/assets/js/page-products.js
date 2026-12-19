@@ -54,6 +54,39 @@
     return list.some(function (it) { return String(it[0]) === String(val); }) ? val : fallback;
   }
 
+  /* ===== 新建商品：全局类目缓存（不传行业参数 = 该商品类型下全部行业的类目） ===== */
+  const ALL_CATS_CACHE = {};
+  const ALL_CATS_RETRY_MS = 12000;
+  function ensureAllCats(itemBiz) {
+    const k = String(itemBiz);
+    const cached = ALL_CATS_CACHE[k];
+    if (cached && cached.state === 'ready' && cached.items && cached.items.length) {
+      return Promise.resolve(cached.list || []);
+    }
+    if (cached && cached.state === 'loading' && cached.promise) return cached.promise;
+    const rec = { state: 'loading', list: [], items: [], err: '', promise: null, failedAt: 0 };
+    ALL_CATS_CACHE[k] = rec;
+    rec.promise = Api.read('/api/open/product/category/list', { item_biz_type: Number(itemBiz) }, { timeout: 40000 }).then(function (data) {
+      const list = (data && data.list) || [];
+      rec.list = list;
+      rec.items = list.map(function (c) {
+        const name = String(c.channel_cat_name != null ? c.channel_cat_name : '');
+        const cid = String(c.channel_cat_id != null ? c.channel_cat_id : '');
+        const spName = String(c.sp_biz_name != null ? c.sp_biz_name : '');
+        return { c: c, name: name, id: cid, sp: Number(c.sp_biz_type), spName: spName, hay: (name + ' ' + cid + ' ' + spName).toLowerCase() };
+      });
+      rec.state = 'ready';
+      return list;
+    }, function (e) {
+      rec.state = 'error';
+      rec.err = (e && e.message) || '网络错误';
+      rec.failedAt = Date.now();
+      throw e;
+    });
+    rec.promise.catch(function () {});
+    return rec.promise;
+  }
+
   const state = {
     root: null,
     mounted: false,
@@ -1363,20 +1396,6 @@
   }
 
   /* ================= 新建商品（/api/open/product/create，支持多规格 sku_items） ================= */
-  function skuRowHtml() {
-    return '<div class="pc-sku-row" data-pc-sku>' +
-      '<div class="pc-sku-top">' +
-        '<input class="input" data-sku-text type="text" maxlength="80" placeholder="规格，如 天数:3天" aria-label="规格名称" autocomplete="off">' +
-        '<button type="button" class="icon-btn pc-sku-del" data-act="pc-sku-del" aria-label="删除此规格">' + U.icon('x') + '</button>' +
-      '</div>' +
-      '<div class="pc-sku-nums">' +
-        '<input class="input" data-sku-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价（元）" aria-label="规格售价（元）">' +
-        '<input class="input" data-sku-stock type="number" step="1" min="0" max="9999" inputmode="numeric" placeholder="库存" aria-label="规格库存">' +
-        '<input class="input" data-sku-outer type="text" maxlength="64" placeholder="编码（选填）" aria-label="规格编码" autocomplete="off">' +
-      '</div>' +
-    '</div>';
-  }
-
   function createFormHtml(o) {
     return '' +
     '<div class="pc-form">' +
@@ -1393,7 +1412,10 @@
           '<select class="select" id="pcSpType">' + optionsHtml(SP_BIZ_TYPES, o.spDefault) + '</select></div>' +
         '<div class="field span-all"><label for="pcCatSearch">商品类目<span class="req">*</span></label>' +
           '<div class="pc-cat-wrap">' +
-            '<input class="input" id="pcCatSearch" type="search" placeholder="输入关键词搜索类目（如 游戏币 / 会员 / 加速器）" autocomplete="off" aria-label="搜索商品类目">' +
+            '<div class="pc-cat-search">' +
+              '<span class="pc-cat-search-ico" aria-hidden="true">' + U.icon('search') + '</span>' +
+              '<input class="input" id="pcCatSearch" type="search" placeholder="搜索全部类目（如 游戏币 / 会员 / 加速器），支持跨行业" autocomplete="off" aria-label="搜索商品类目">' +
+            '</div>' +
             '<select class="select" id="pcCat" aria-label="选择商品类目"><option value="">正在加载类目…</option></select>' +
           '</div>' +
           '<div class="field-hint" id="pcCatHint">正在加载类目…</div></div>' +
@@ -1410,7 +1432,7 @@
         '<div class="field span-all"><label for="pcSkuMode">规格</label>' +
           '<select class="select" id="pcSkuMode">' +
             '<option value="single">单规格（统一售价与库存）</option>' +
-            '<option value="multi">多规格（每个规格单独设置售价与库存）</option>' +
+            '<option value="multi">多规格（先填规格名，再添加属性值）</option>' +
           '</select></div>' +
       '</div>' +
 
@@ -1423,10 +1445,15 @@
       '</div>' +
 
       '<div id="pcMultiFields" class="pc-block" hidden>' +
-        '<div class="pc-hint-line">每个规格格式：<b>规格名:属性</b>，多个属性用分号隔开，例如 <code>天数:3天</code> 或 <code>颜色:黑;容量:128G</code>（规格名最多 4 字、属性最多 20 字）。</div>' +
-        '<div class="pc-sku-list" id="pcSkuList"></div>' +
-        '<button type="button" class="btn btn-soft btn-sm pc-sku-add" data-act="pc-sku-add">' + U.icon('plus') + '添加规格</button>' +
-        '<div class="field-hint" style="margin-top:8px">多规格时：商品售价自动取各规格中的最低价，总库存为各规格库存之和；至少保留 2 个规格。</div>' +
+        '<div class="pc-hint-line">先填写<b>规格名</b>（如 等级 / 颜色 / 天数），再为它<b>添加属性值</b>（如 30级1000W）。只有一个规格名时，每个属性值单独设置售价与库存；添加多个规格名会自动组合。</div>' +
+        '<div class="pc-sku-groups" id="pcSkuGroups"></div>' +
+        '<button type="button" class="btn btn-soft btn-sm pc-sku-add" data-act="pc-group-add">' + U.icon('plus') + '添加规格名</button>' +
+        '<div class="pc-combos" id="pcComboWrap" hidden>' +
+          '<div class="pc-combos-head"><b>规格组合</b><span id="pcComboCount"></span></div>' +
+          '<div class="pc-combo-list" id="pcComboList"></div>' +
+          '<div class="pc-combo-warn" id="pcComboWarn" hidden></div>' +
+        '</div>' +
+        '<div class="field-hint" style="margin-top:8px">多规格时：商品售价自动取所有规格/组合中的最低价，总库存为各规格/组合库存之和；至少 2 个规格/组合（最多 ' + MAX_SKUS + ' 个）。</div>' +
       '</div>' +
 
       '<div class="field span-all pc-block"><label>商品图片<span class="req">*</span></label>' +
@@ -1478,11 +1505,15 @@
 
     let cats = [];
     let catSeq = 0;
-    let selectedCat = null;          // { id, name }
+    let catOptions = [];             // 当前下拉选项 [{ cid, sp, spName, c, global }]
+    let catAllTimer = null;
+    let selectedCat = null;          // { id, name, sp, spName }
     let props = [];
     let pvSeq = 0;
     let addresses = [];
     let shops = [];
+    let skuGroups = [];              // [{ name, values: [{ val, price, stock, outer }] }]
+    let skuCombos = {};              // 多规格名时：{ '0,1|1,0': { price, stock, outer } }
 
     const bizDefault = pickListValue(BIZ_TYPES, prefs.item_biz_type, 2);
     const spDefault = pickListValue(SP_BIZ_TYPES, prefs.sp_biz_type, 25);
@@ -1527,7 +1558,9 @@
     const $ = function (sel) { return drawer.body.querySelector(sel); };
     const bizSel = $('#pcBizType'), spSel = $('#pcSpType'), catSel = $('#pcCat'), catSearch = $('#pcCatSearch'), catHint = $('#pcCatHint');
     const pvWrap = $('#pcPvWrap'), pvListEl = $('#pcPvList'), pvNote = $('#pcPvNote');
-    const modeSel = $('#pcSkuMode'), skuListEl = $('#pcSkuList');
+    const modeSel = $('#pcSkuMode');
+    const skuGroupsEl = $('#pcSkuGroups'), comboWrapEl = $('#pcComboWrap'), comboListEl = $('#pcComboList');
+    const comboCountEl = $('#pcComboCount'), comboWarnEl = $('#pcComboWarn');
     const feeField = $('#pcFeeField'), feeSel = $('#pcExpressWay');
     const provEl = $('#pcProvince'), cityEl = $('#pcCity'), distEl = $('#pcDistrict'), addrPick = $('#pcAddrPick'), addrHint = $('#pcAddrHint');
 
@@ -1547,22 +1580,301 @@
       }
     }
 
-    /* -------- 规格模式 -------- */
+    /* -------- 规格：先填规格名，再逐个添加属性值 -------- */
+    function newSkuValue() { return { val: '', price: '', stock: '', outer: '' }; }
+    function newSkuGroup() { return { name: '', values: [newSkuValue()] }; }
+    function initSkuGroups() {
+      // 第一组默认给 2 个属性值，方便直接输入规格名后填两个属性
+      skuGroups = [{ name: '', values: [newSkuValue(), newSkuValue()] }];
+      skuCombos = {};
+    }
+    function skuMultiGroup() { return skuGroups.length >= 2; }
+    function skuComboDefs() {
+      const n = skuGroups.length;
+      if (n < 2) return [];
+      let acc = [{ key: '', parts: [] }];
+      for (let g = 0; g < n; g++) {
+        const vals = skuGroups[g].values.length ? skuGroups[g].values : [newSkuValue()];
+        const next = [];
+        for (let a = 0; a < acc.length; a++) {
+          for (let v = 0; v < vals.length; v++) {
+            next.push({
+              key: acc[a].key ? (acc[a].key + '|' + g + ',' + v) : (g + ',' + v),
+              parts: acc[a].parts.concat([{ g: g, v: v }])
+            });
+          }
+        }
+        acc = next;
+      }
+      return acc.map(function (it) {
+        const labels = it.parts.map(function (pt) {
+          const grp = skuGroups[pt.g];
+          const nm = String(grp.name || '').trim() || ('规格' + (pt.g + 1));
+          const vl = String((grp.values[pt.v] && grp.values[pt.v].val) || '').trim() || '未填';
+          return nm + ':' + vl;
+        });
+        return { key: it.key, parts: it.parts, skuText: labels.join(';'), label: labels.join(' · ') };
+      });
+    }
+    function skuValueRowHtml(g, v, multiGroup) {
+      const val = skuGroups[g].values[v] || newSkuValue();
+      const ph = g === 0 ? '属性值，如 30级1000W' : '属性值，如 国服';
+      return '<div class="pc-attr-row" data-vrow="' + g + ':' + v + '">' +
+        '<div class="pc-sku-top">' +
+          '<input class="input" data-v-text type="text" maxlength="20" placeholder="' + ph + '" value="' + U.esc(val.val) + '" aria-label="属性值" autocomplete="off">' +
+          '<button type="button" class="icon-btn pc-sku-del" data-act="pc-value-del" aria-label="删除此属性值">' + U.icon('x') + '</button>' +
+        '</div>' +
+        '<div class="pc-sku-nums"' + (multiGroup ? ' hidden' : '') + '>' +
+          '<input class="input" data-v-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价（元）" value="' + U.esc(val.price) + '" aria-label="属性值售价（元）">' +
+          '<input class="input" data-v-stock type="number" step="1" min="0" max="9999" inputmode="numeric" placeholder="库存" value="' + U.esc(val.stock) + '" aria-label="属性值库存">' +
+          '<input class="input" data-v-outer type="text" maxlength="64" placeholder="编码（选填）" value="' + U.esc(val.outer) + '" aria-label="属性值编码" autocomplete="off">' +
+        '</div>' +
+      '</div>';
+    }
+    function skuGroupHtml(g, multiGroup) {
+      const grp = skuGroups[g];
+      return '<div class="pc-sku-group" data-group="' + g + '">' +
+        '<div class="pc-group-head">' +
+          '<span class="pc-group-idx">规格 ' + (g + 1) + '</span>' +
+          '<input class="input pc-group-name" data-g-name type="text" maxlength="8" placeholder="规格名，如 等级 / 颜色" value="' + U.esc(grp.name) + '" aria-label="规格名" autocomplete="off">' +
+          (skuGroups.length > 1 ? '<button type="button" class="icon-btn pc-sku-del" data-act="pc-group-del" aria-label="删除此规格名">' + U.icon('x') + '</button>' : '') +
+        '</div>' +
+        '<div class="pc-group-body">' +
+          '<div class="pc-group-sub"><span>属性值</span><span class="pc-group-tip">' + (multiGroup ? '多规格名会自动组合' : '每个属性值单独设置售价与库存') + '</span></div>' +
+          grp.values.map(function (_, v) { return skuValueRowHtml(g, v, multiGroup); }).join('') +
+          '<button type="button" class="btn btn-ghost btn-sm pc-value-add" data-act="pc-value-add">' + U.icon('plus') + '添加属性值</button>' +
+        '</div>' +
+      '</div>';
+    }
+    function renderSkuCombos() {
+      if (!comboWrapEl) return;
+      if (!skuMultiGroup()) { comboWrapEl.hidden = true; comboListEl.innerHTML = ''; return; }
+      comboWrapEl.hidden = false;
+      const defs = skuComboDefs();
+      const over = defs.length > MAX_SKUS;
+      if (comboWarnEl) {
+        comboWarnEl.hidden = !over;
+        comboWarnEl.textContent = over ? ('当前共 ' + defs.length + ' 个规格组合，超过上限 ' + MAX_SKUS + ' 个；请减少属性值，否则无法创建。') : '';
+      }
+      if (comboCountEl) comboCountEl.textContent = defs.length + ' 个' + (over ? '（超出上限）' : '');
+      if (over) { comboListEl.innerHTML = ''; return; }
+
+      // 增删规格名 / 属性值后重排组合时，尽量按「组合文字」把已填的价格/库存/编码带到对应组合；
+      // 仅改名导致文字对不上时，再按原位置兜底，避免误删已填数据。
+      const oldByKey = {};
+      const oldByLabel = {};
+      const oldRows = U.$$('[data-ck]', comboListEl);
+      oldRows.forEach(function (row) {
+        const k = row.getAttribute('data-ck');
+        const cb = skuCombos[k] || { price: '', stock: '', outer: '' };
+        const p = row.querySelector('[data-c-price]');
+        const st = row.querySelector('[data-c-stock]');
+        const ou = row.querySelector('[data-c-outer]');
+        const cur = { price: p ? p.value : (cb.price || ''), stock: st ? st.value : (cb.stock || ''), outer: ou ? ou.value : (cb.outer || '') };
+        oldByKey[k] = cur;
+        const lab = row.querySelector('.pc-combo-label');
+        const txt = lab ? String(lab.title || lab.textContent || '') : '';
+        if (txt) oldByLabel[txt] = cur;
+      });
+      Object.keys(skuCombos).forEach(function (k) { if (!oldByKey[k]) oldByKey[k] = skuCombos[k]; });
+      const next = {};
+      defs.forEach(function (d) {
+        next[d.key] = oldByLabel[d.skuText] || oldByKey[d.key] || { price: '', stock: '', outer: '' };
+      });
+      skuCombos = next;
+
+      comboListEl.innerHTML = defs.map(function (d) {
+        const cb = skuCombos[d.key] || { price: '', stock: '', outer: '' };
+        return '<div class="pc-combo-row" data-ck="' + U.esc(d.key) + '">' +
+          '<div class="pc-combo-label" title="' + U.esc(d.skuText) + '">' + U.esc(d.label) + '</div>' +
+          '<div class="pc-sku-nums">' +
+            '<input class="input" data-c-price type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="售价（元）" value="' + U.esc(cb.price) + '" aria-label="组合售价（元）">' +
+            '<input class="input" data-c-stock type="number" step="1" min="0" max="9999" inputmode="numeric" placeholder="库存" value="' + U.esc(cb.stock) + '" aria-label="组合库存">' +
+            '<input class="input" data-c-outer type="text" maxlength="64" placeholder="编码（选填）" value="' + U.esc(cb.outer) + '" aria-label="组合编码" autocomplete="off">' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+    function renderSkuEditor() {
+      if (!skuGroupsEl) return;
+      const multiGroup = skuMultiGroup();
+      skuGroupsEl.innerHTML = skuGroups.map(function (_, g) { return skuGroupHtml(g, multiGroup); }).join('');
+      if (multiGroup) renderSkuCombos();
+      else if (comboWrapEl) { comboWrapEl.hidden = true; comboListEl.innerHTML = ''; }
+    }
+    function syncComboLabels() {
+      if (!comboWrapEl || comboWrapEl.hidden) return;
+      const map = {};
+      skuComboDefs().forEach(function (d) { map[d.key] = d; });
+      U.$$('[data-ck]', comboListEl).forEach(function (row) {
+        const d = map[row.getAttribute('data-ck')];
+        if (!d) return;
+        const lab = row.querySelector('.pc-combo-label');
+        if (lab) { lab.textContent = d.label; lab.title = d.skuText; }
+      });
+    }
     function syncSkuMode() {
       const multi = modeSel.value === 'multi';
       $('#pcSingleFields').hidden = multi;
       $('#pcMultiFields').hidden = !multi;
       if (multi) {
-        while (skuListEl.children.length < 2) skuListEl.insertAdjacentHTML('beforeend', skuRowHtml());
+        if (!skuGroups.length) initSkuGroups();
+        renderSkuEditor();
       }
     }
-    function addSkuRow() {
-      if (skuListEl.children.length >= MAX_SKUS) { Toast.error('规格最多 ' + MAX_SKUS + ' 个'); return; }
-      skuListEl.insertAdjacentHTML('beforeend', skuRowHtml());
+    function addSkuGroup() {
+      if (skuGroups.length >= 8) { Toast.error('规格名最多 8 个'); return; }
+      if (skuGroups.length >= 1) {
+        const total = (skuGroups.length + 1 >= 2)
+          ? skuGroups.reduce(function (acc, g) { return acc * Math.max(1, g.values.length); }, 1)
+          : 0;
+        if (total > MAX_SKUS) { Toast.error('添加后会有 ' + total + ' 个规格组合，超过上限 ' + MAX_SKUS + ' 个，请先减少属性值'); return; }
+      }
+      skuGroups.push(newSkuGroup());
       dirty = true;
-      const last = skuListEl.lastElementChild;
-      const inp = last && last.querySelector('[data-sku-text]');
-      if (inp) inp.focus();
+      renderSkuEditor();
+      const names = U.$$('[data-g-name]', skuGroupsEl);
+      if (names.length) { const last = names[names.length - 1]; try { last.focus(); last.scrollIntoView({ block: 'center' }); } catch (e) {} }
+    }
+    function removeSkuGroup(g) {
+      if (skuGroups.length <= 1) { Toast.error('至少保留 1 个规格名'); return; }
+      skuGroups.splice(g, 1);
+      dirty = true;
+      renderSkuEditor();
+    }
+    function addSkuValue(g) {
+      const grp = skuGroups[g];
+      if (!grp) return;
+      if (grp.values.length >= MAX_SKUS) { Toast.error('每个规格名最多添加 ' + MAX_SKUS + ' 个属性值'); return; }
+      if (skuGroups.length >= 2) {
+        const product = skuGroups.reduce(function (acc, gg, i) { return acc * Math.max(1, i === g ? gg.values.length + 1 : gg.values.length); }, 1);
+        if (product > MAX_SKUS) { Toast.error('添加后规格组合会达到 ' + product + ' 个，超过上限 ' + MAX_SKUS + ' 个'); return; }
+      }
+      grp.values.push(newSkuValue());
+      dirty = true;
+      renderSkuEditor();
+      const rows = U.$$('[data-group="' + g + '"] [data-vrow]', skuGroupsEl);
+      if (rows.length) {
+        const inp = rows[rows.length - 1].querySelector('[data-v-text]');
+        if (inp) { try { inp.focus(); inp.scrollIntoView({ block: 'center' }); } catch (e) {} }
+      }
+    }
+    function removeSkuValue(g, v) {
+      const grp = skuGroups[g];
+      if (!grp) return;
+      if (grp.values.length <= 1) { Toast.error('每个规格名至少保留 1 个属性值'); return; }
+      grp.values.splice(v, 1);
+      dirty = true;
+      renderSkuEditor();
+    }
+    /* 提交前把 DOM 当前值同步回模型，再按「规格名 × 属性值」生成 / 校验 SKU */
+    function syncSkuFromDom() {
+      U.$$('[data-group]', skuGroupsEl).forEach(function (card) {
+        const g = Number(card.getAttribute('data-group'));
+        const grp = skuGroups[g];
+        if (!grp) return;
+        const nm = card.querySelector('[data-g-name]');
+        if (nm) grp.name = nm.value;
+        U.$$('[data-vrow]', card).forEach(function (row) {
+          const v = Number(String(row.getAttribute('data-vrow') || '').split(':')[1]);
+          const val = grp.values[v];
+          if (!val) return;
+          const t = row.querySelector('[data-v-text]'); if (t) val.val = t.value;
+          const p = row.querySelector('[data-v-price]'); if (p) val.price = p.value;
+          const st = row.querySelector('[data-v-stock]'); if (st) val.stock = st.value;
+          const o = row.querySelector('[data-v-outer]'); if (o) val.outer = o.value;
+        });
+      });
+      if (skuMultiGroup() && comboListEl) {
+        U.$$('[data-ck]', comboListEl).forEach(function (row) {
+          const k = row.getAttribute('data-ck');
+          const cb = skuCombos[k] || (skuCombos[k] = { price: '', stock: '', outer: '' });
+          const p = row.querySelector('[data-c-price]'); if (p) cb.price = p.value;
+          const st = row.querySelector('[data-c-stock]'); if (st) cb.stock = st.value;
+          const o = row.querySelector('[data-c-outer]'); if (o) cb.outer = o.value;
+        });
+      }
+    }
+    function validateAndBuildSkus() {
+      syncSkuFromDom();
+      const groups = skuGroups;
+      if (!groups.length) return { error: '请先填写规格名（如 等级 / 颜色）', el: skuGroupsEl };
+      const names = [];
+      for (let g = 0; g < groups.length; g++) {
+        const nm = String(groups[g].name || '').trim();
+        const nEl = skuGroupsEl.querySelector('[data-group="' + g + '"] [data-g-name]');
+        if (!nm) return { error: '请填写第 ' + (g + 1) + ' 个规格名（如 等级 / 颜色）', el: nEl };
+        if (/[:：;；\r\n]/.test(nm)) return { error: '第 ' + (g + 1) + ' 个规格名不能包含冒号或分号', el: nEl };
+        if (Array.from(nm).length > 4) return { error: '规格名「' + nm + '」超过 4 个字，请缩短', el: nEl };
+        if (names.some(function (x) { return x.toLowerCase() === nm.toLowerCase(); })) return { error: '规格名「' + nm + '」重复了，请修改', el: nEl };
+        names.push(nm);
+        groups[g].name = nm;
+        if (!groups[g].values.length) return { error: '规格「' + nm + '」还没有属性值，请点「添加属性值」', el: nEl };
+        const seen = {};
+        for (let v = 0; v < groups[g].values.length; v++) {
+          const val = groups[g].values[v];
+          const txt = String(val.val || '').trim();
+          const vEl = skuGroupsEl.querySelector('[data-vrow="' + g + ':' + v + '"] [data-v-text]');
+          if (!txt) return { error: '请填写规格「' + nm + '」的第 ' + (v + 1) + ' 个属性值（如 30级1000W）', el: vEl };
+          if (/[:：;；\r\n]/.test(txt)) return { error: '属性值「' + txt + '」不能包含冒号或分号', el: vEl };
+          if (Array.from(txt).length > 20) return { error: '规格「' + nm + '」的属性值「' + txt.slice(0, 12) + '…」超过 20 个字', el: vEl };
+          if (seen[txt]) return { error: '规格「' + nm + '」下的属性值「' + txt + '」重复了', el: vEl };
+          seen[txt] = 1;
+          val.val = txt;
+        }
+      }
+
+      const skus = [];
+      if (groups.length === 1) {
+        const nm = groups[0].name;
+        groups[0].values.forEach(function (val, v) {
+          const row = skuGroupsEl.querySelector('[data-vrow="0:' + v + '"]');
+          skus.push({
+            text: nm + ':' + val.val,
+            priceStr: String(val.price || '').trim(), stockStr: String(val.stock || '').trim(), outerStr: String(val.outer || '').trim(),
+            priceEl: row && row.querySelector('[data-v-price]'), stockEl: row && row.querySelector('[data-v-stock]'), outerEl: row && row.querySelector('[data-v-outer]'),
+            label: '属性「' + val.val + '」'
+          });
+        });
+      } else {
+        const defs = skuComboDefs();
+        if (defs.length > MAX_SKUS) return { error: '规格组合共 ' + defs.length + ' 个，超过上限 ' + MAX_SKUS + ' 个，请减少属性值', el: comboWarnEl };
+        defs.forEach(function (d) {
+          const cb = skuCombos[d.key] || {};
+          const row = comboListEl.querySelector('[data-ck="' + d.key + '"]');
+          skus.push({
+            text: d.skuText,
+            priceStr: String(cb.price || '').trim(), stockStr: String(cb.stock || '').trim(), outerStr: String(cb.outer || '').trim(),
+            priceEl: row && row.querySelector('[data-c-price]'), stockEl: row && row.querySelector('[data-c-stock]'), outerEl: row && row.querySelector('[data-c-outer]'),
+            label: '组合「' + d.skuText + '」'
+          });
+        });
+      }
+      if (skus.length < 2) return { error: '多规格至少需要 2 个属性值 / 组合，请点「添加属性值」再添加一个', el: skuGroupsEl.querySelector('[data-act="pc-value-add"]') };
+      if (skus.length > MAX_SKUS) return { error: '规格最多 ' + MAX_SKUS + ' 个（当前 ' + skus.length + ' 个）', el: skuGroupsEl };
+
+      const items = [];
+      const seenText = {};
+      let sumStock = 0, minPrice = Infinity;
+      for (let i = 0; i < skus.length; i++) {
+        const s = skus[i];
+        if (seenText[s.text]) return { error: s.label + ' 重复了，请修改', el: s.priceEl };
+        seenText[s.text] = 1;
+        const pNum = parseFloat(s.priceStr);
+        if (s.priceStr === '' || !isFinite(pNum) || Math.round(pNum * 100) < 1) return { error: s.label + ' 的售价填写有误（最低 0.01 元）', el: s.priceEl };
+        const cents = Math.round(pNum * 100);
+        if (cents > 9999999900) return { error: s.label + ' 的售价超出范围', el: s.priceEl };
+        if (!/^\d+$/.test(s.stockStr)) return { error: s.label + ' 的库存请填写 0 ~ 9999 的整数', el: s.stockEl };
+        const st = parseInt(s.stockStr, 10);
+        if (st > 9999) return { error: s.label + ' 的库存不能超过 9999', el: s.stockEl };
+        if (weightedLen(s.outerStr) > 64) return { error: s.label + ' 的编码超过 64 字符', el: s.outerEl };
+        items.push({ price: cents, stock: st, sku_text: s.text, outer_id: s.outerStr });
+        sumStock += st;
+        if (cents < minPrice) minPrice = cents;
+      }
+      if (sumStock < 1) return { error: '多规格商品的总库存至少为 1，请给任意规格填写库存', el: skus[0].stockEl };
+      if (sumStock > 399960) return { error: '多规格商品的总库存不能超过 399960，请调低各规格库存', el: skus[0].stockEl };
+      return { items: items, price: minPrice, stock: sumStock };
     }
 
     /* -------- 物流方式 -------- */
@@ -1575,8 +1887,10 @@
       const item = parseInt(bizSel.value, 10);
       const sp = parseInt(spSel.value, 10);
       const seq = ++catSeq;
+      clearTimeout(catAllTimer);
       selectedCat = null;
       cats = [];
+      catOptions = [];
       pvSeq++;
       props = [];
       pvListEl.innerHTML = '';
@@ -1592,43 +1906,147 @@
         if (seq !== catSeq || !alive) return;
         cats = (data && data.list) || [];
         catSearch.disabled = false;
-        catSel.disabled = false;
         renderCatOptions();
       } catch (e) {
         if (seq !== catSeq || !alive) return;
         cats = [];
+        catSel.disabled = true;
         catSel.innerHTML = '<option value="">类目加载失败</option>';
         catHint.innerHTML = '类目加载失败：' + U.esc(Api.message(e)) + ' <button type="button" class="img-link-btn" data-act="pc-cat-reload">重试</button>';
       }
     }
 
+    /* 全局类目搜索：输入关键词后按需拉取「当前商品类型下全部行业」的类目并缓存 */
+    function ensureAllCatsLoaded() {
+      const item = parseInt(bizSel.value, 10);
+      const rec = ALL_CATS_CACHE[String(item)];
+      if (rec && rec.state === 'ready' && rec.items && rec.items.length) return;
+      if (rec && rec.state === 'loading' && rec.promise) return;
+      if (rec && rec.state === 'error' && Date.now() - (rec.failedAt || 0) < ALL_CATS_RETRY_MS) return;
+      ensureAllCats(item).then(function () {
+        if (alive && parseInt(bizSel.value, 10) === item) renderCatOptions();
+      }, function () {
+        if (alive && parseInt(bizSel.value, 10) === item) renderCatOptions();
+      });
+      renderCatOptions();   // 立即显示「正在加载全部类目…」
+    }
+    function scheduleAllCats() {
+      clearTimeout(catAllTimer);
+      const kw = String(catSearch.value || '').trim();
+      if (!kw) return;
+      const item = parseInt(bizSel.value, 10);
+      const rec = ALL_CATS_CACHE[String(item)];
+      if (rec && rec.state === 'ready' && rec.items && rec.items.length) return;
+      if (rec && rec.state === 'error' && Date.now() - (rec.failedAt || 0) < ALL_CATS_RETRY_MS) return;
+      catAllTimer = setTimeout(function () {
+        if (!alive) return;
+        if (!String(catSearch.value || '').trim()) return;
+        ensureAllCatsLoaded();
+      }, 220);
+    }
+
     function renderCatOptions() {
-      if (!cats.length) {
-        catSel.innerHTML = '<option value="">暂无可选类目</option>';
-        catHint.textContent = '当前类型 / 行业下没有类目，请切换后重试';
-        return;
+      const item = parseInt(bizSel.value, 10);
+      const curSp = parseInt(spSel.value, 10);
+      const spOpt = spSel.options[spSel.selectedIndex];
+      const curSpName = spOpt ? String(spOpt.textContent || '') : '';
+      const kwRaw = String(catSearch.value || '').trim();
+      const kw = kwRaw.toLowerCase();
+      const rec = ALL_CATS_CACHE[String(item)];
+      const allReady = !!(rec && rec.state === 'ready' && rec.items && rec.items.length);
+      const allLoading = !!(rec && rec.state === 'loading');
+      const allError = !!(rec && rec.state === 'error');
+      const curLoaded = cats.length > 0;
+
+      const hits = [];
+      const seen = {};
+      function push(c, sp, spName, isGlobal) {
+        const cid = String(c.channel_cat_id != null ? c.channel_cat_id : '');
+        if (!cid) return;
+        const key = sp + '|' + cid;
+        if (seen[key]) return;
+        seen[key] = 1;
+        hits.push({ c: c, cid: cid, sp: Number(sp), spName: String(spName || ''), global: !!isGlobal });
       }
-      const kw = String(catSearch.value || '').trim().toLowerCase();
-      const hits = kw
-        ? cats.filter(function (c) { return (String(c.channel_cat_name || '') + ' ' + String(c.channel_cat_id || '')).toLowerCase().indexOf(kw) !== -1; })
-        : cats;
+      if (!kw) {
+        cats.forEach(function (c) { push(c, curSp, curSpName, false); });
+      } else {
+        // 1) 当前行业优先（已加载的当前行业类目，输入即时反馈）
+        cats.forEach(function (c) {
+          const name = String(c.channel_cat_name || '');
+          const cid = String(c.channel_cat_id || '');
+          if ((name + ' ' + cid + ' ' + curSpName).toLowerCase().indexOf(kw) !== -1) push(c, curSp, curSpName, false);
+        });
+        // 2) 全局：全部行业
+        if (allReady) {
+          rec.items.forEach(function (it) {
+            if (it.hay.indexOf(kw) === -1) return;
+            if (seen[it.sp + '|' + it.id]) return;
+            push(it.c, it.sp, it.spName, it.sp !== curSp || !curLoaded);
+          });
+        }
+      }
+
+      const capped = hits.length > CAT_RENDER_LIMIT;
       const shown = hits.slice(0, CAT_RENDER_LIMIT);
-      let html = '<option value="">' + (selectedCat ? '已选：' + U.esc(selectedCat.name) + '（可重新选择）' : '请选择类目') + '</option>';
-      shown.forEach(function (c) {
-        const cid = String(c.channel_cat_id);
-        html += '<option value="' + U.esc(cid) + '"' + (selectedCat && selectedCat.id === cid ? ' selected' : '') + '>' + U.esc(c.channel_cat_name || cid) + '</option>';
+      catOptions = shown;
+
+      let html = '<option value="">' + U.esc(selectedCat
+        ? ('已选：' + selectedCat.name + '（可重新选择）')
+        : ('请选择类目' + (kw && shown.length ? '（匹配 ' + hits.length + ' 个）' : ''))) + '</option>';
+      shown.forEach(function (h, i) {
+        const nm = String(h.c.channel_cat_name || h.cid);
+        const label = h.global ? ('『' + (h.spName || '其他行业') + '』' + nm) : nm;
+        const sel = selectedCat && selectedCat.id === h.cid && String(selectedCat.sp) === String(h.sp);
+        html += '<option value="c' + i + '"' + (sel ? ' selected' : '') + '>' + U.esc(label) + '</option>';
       });
       catSel.innerHTML = html;
+      catSel.disabled = !shown.length && !selectedCat ? true : !shown.length;
       if (selectedCat) {
-        const inShown = shown.some(function (c) { return String(c.channel_cat_id) === selectedCat.id; });
-        if (inShown) catSel.value = selectedCat.id;
-        catHint.textContent = '已选类目：' + selectedCat.name + '（' + selectedCat.id + '）';
-      } else if (kw && !hits.length) {
-        catHint.textContent = '没有匹配「' + kw + '」的类目（共 ' + cats.length + ' 个），换个关键词试试';
-      } else if (cats.length > shown.length) {
-        catHint.textContent = '共 ' + cats.length + ' 个类目，当前显示 ' + shown.length + ' 个' + (kw ? '（匹配 ' + hits.length + ' 个）' : '') + '；输入关键词精确筛选';
+        const idx = shown.findIndex(function (h) { return h.cid === selectedCat.id && String(h.sp) === String(selectedCat.sp); });
+        if (idx >= 0) { catSel.value = 'c' + idx; catSel.disabled = false; }
+        else catSel.value = '';
+      }
+
+      if (selectedCat) {
+        let s = '已选类目：' + selectedCat.name + '（' + selectedCat.id + '）';
+        if (selectedCat.spName) s += ' · 行业：' + selectedCat.spName;
+        if (kw) s += '；关键词匹配 ' + hits.length + ' 个';
+        else if (shown.length > 300) s += '；当前类目较多，输入关键词可搜索全部行业';
+        if (allLoading) s += '（正在加载全部类目…）';
+        catHint.textContent = s;
+        return;
+      }
+      if (!kw) {
+        if (!curLoaded) {
+          catHint.textContent = allLoading ? '正在加载类目…' : '当前类型 / 行业下没有类目，请切换后重试';
+        } else if (cats.length > shown.length) {
+          catHint.textContent = '共 ' + cats.length + ' 个类目，当前显示 ' + shown.length + ' 个 · 输入关键词可搜索全部行业';
+        } else {
+          catHint.textContent = '共 ' + cats.length + ' 个类目 · 输入关键词可搜索全部行业（如 游戏币 / 会员 / 加速器）';
+        }
+        return;
+      }
+      if (allReady) {
+        if (!hits.length) {
+          catHint.textContent = '全部行业共 ' + rec.items.length + ' 个类目中，没有匹配「' + kwRaw + '」的类目，换个关键词试试';
+        } else {
+          let s = '全局搜索：全部行业共 ' + rec.items.length + ' 个类目，匹配 ' + hits.length + ' 个';
+          if (capped) s += '；仅显示前 ' + CAT_RENDER_LIMIT + ' 个，继续输入可缩小范围';
+          catHint.textContent = s;
+        }
+      } else if (allLoading) {
+        catHint.textContent = hits.length
+          ? ('当前行业匹配 ' + hits.length + ' 个 · 正在加载全部类目以全局搜索…')
+          : '当前行业无匹配 · 正在加载全部类目以全局搜索…';
+      } else if (allError) {
+        catHint.textContent = hits.length
+          ? ('全局搜索加载失败（' + rec.err + '），仅显示当前行业匹配 ' + hits.length + ' 个')
+          : ('全局搜索加载失败：' + rec.err + '；可切换行业或修改关键词重试');
       } else {
-        catHint.textContent = '共 ' + cats.length + ' 个类目' + (kw ? '，匹配 ' + hits.length + ' 个' : '');
+        catHint.textContent = hits.length
+          ? ('当前行业匹配 ' + hits.length + ' 个 · 正在准备全局搜索…')
+          : '当前行业无匹配 · 正在准备全局搜索…';
       }
     }
 
@@ -1888,44 +2306,11 @@
         if (sNum < 1 || sNum > 399960) return fail('库存需为 1 ~ 399960 的整数', sEl);
         stock = sNum;
       } else {
-        const rows = U.$$('[data-pc-sku]', skuListEl);
-        if (rows.length < 2) return fail('多规格至少填写 2 个规格（点「添加规格」增加）', rows[0] ? rows[0].querySelector('[data-sku-text]') : $('#pcSkuList'));
-        if (rows.length > MAX_SKUS) return fail('规格最多 ' + MAX_SKUS + ' 个', $('#pcSkuList'));
-        skuItems = [];
-        const seen = {};
-        let sumStock = 0, minPrice = Infinity;
-        for (let i = 0; i < rows.length; i++) {
-          const row = rows[i];
-          const tEl = row.querySelector('[data-sku-text]');
-          const pEl = row.querySelector('[data-sku-price]');
-          const sEl = row.querySelector('[data-sku-stock]');
-          const oEl = row.querySelector('[data-sku-outer]');
-          const txt = (tEl.value || '').trim();
-          const pStr = (pEl.value || '').trim();
-          const sStr = (sEl.value || '').trim();
-          const oStr = (oEl.value || '').trim();
-          if (!txt) return fail('第 ' + (i + 1) + ' 个规格未填写（格式如 天数:3天）', tEl);
-          if (!/^[^:：\s][^:：]*[:：][^:：]+([;；][^:：]+[:：][^:：]+)*$/.test(txt)) {
-            return fail('第 ' + (i + 1) + ' 个规格格式有误：应为「规格名:属性」，多个用分号隔开（如 颜色:黑;容量:128G）', tEl);
-          }
-          if (seen[txt]) return fail('规格「' + txt + '」重复了，请修改第 ' + (i + 1) + ' 个规格', tEl);
-          seen[txt] = 1;
-          const pNum = parseFloat(pStr);
-          if (pStr === '' || !isFinite(pNum) || Math.round(pNum * 100) < 1) return fail('第 ' + (i + 1) + ' 个规格的售价填写有误（最低 0.01 元）', pEl);
-          const cents = Math.round(pNum * 100);
-          if (cents > 9999999900) return fail('第 ' + (i + 1) + ' 个规格的售价超出范围', pEl);
-          if (!/^\d+$/.test(sStr)) return fail('第 ' + (i + 1) + ' 个规格的库存请填写 0 ~ 9999 的整数', sEl);
-          const skuStock = parseInt(sStr, 10);
-          if (skuStock > 9999) return fail('第 ' + (i + 1) + ' 个规格的库存不能超过 9999', sEl);
-          if (weightedLen(oStr) > 64) return fail('第 ' + (i + 1) + ' 个规格的编码超过 64 字符', oEl);
-          skuItems.push({ price: cents, stock: skuStock, sku_text: txt, outer_id: oStr });
-          sumStock += skuStock;
-          if (cents < minPrice) minPrice = cents;
-        }
-        if (sumStock < 1) return fail('多规格商品的总库存至少为 1，请给任意规格填写库存', rows[0].querySelector('[data-sku-stock]'));
-        if (sumStock > 399960) return fail('多规格商品的总库存不能超过 399960，请调低各规格库存', rows[0].querySelector('[data-sku-stock]'));
-        price = minPrice;
-        stock = sumStock;
+        const built = validateAndBuildSkus();
+        if (built.error) return fail(built.error, built.el);
+        skuItems = built.items;
+        price = built.price;
+        stock = built.stock;
       }
 
       if (!images.length) return fail('请至少上传或添加 1 张商品图片', $('#pcImgMgr'));
@@ -2013,10 +2398,23 @@
     });
 
     drawer.body.addEventListener('click', function (e) {
-      if (e.target.closest('[data-act="pc-sku-add"]')) { addSkuRow(); return; }
-      if (e.target.closest('[data-act="pc-sku-del"]')) {
-        const row = e.target.closest('[data-pc-sku]');
-        if (row && row.parentNode) { row.parentNode.removeChild(row); dirty = true; }
+      if (e.target.closest('[data-act="pc-group-add"]')) { addSkuGroup(); return; }
+      if (e.target.closest('[data-act="pc-group-del"]')) {
+        const card = e.target.closest('[data-group]');
+        if (card) removeSkuGroup(Number(card.getAttribute('data-group')));
+        return;
+      }
+      if (e.target.closest('[data-act="pc-value-add"]')) {
+        const card = e.target.closest('[data-group]');
+        if (card) addSkuValue(Number(card.getAttribute('data-group')));
+        return;
+      }
+      if (e.target.closest('[data-act="pc-value-del"]')) {
+        const row = e.target.closest('[data-vrow]');
+        if (row) {
+          const parts = String(row.getAttribute('data-vrow') || '').split(':');
+          removeSkuValue(Number(parts[0]), Number(parts[1]));
+        }
         return;
       }
       if (e.target.closest('[data-act="pc-cat-reload"]')) { loadCategories(); return; }
@@ -2059,8 +2457,37 @@
       const t = e.target;
       if (!t) return;
       if (t.id === 'pcTitle' || t.id === 'pcContent') updateCounts();
-      if (t.id === 'pcCatSearch') { renderCatOptions(); return; }
+      if (t.id === 'pcCatSearch') { renderCatOptions(); scheduleAllCats(); return; }
       if (t.closest && t.closest('.pc-form')) dirty = true;
+      if (!t.closest) return;
+      const card = t.closest('[data-group]');
+      if (card && skuGroupsEl && skuGroupsEl.contains(card)) {
+        const g = Number(card.getAttribute('data-group'));
+        const grp = skuGroups[g];
+        if (grp) {
+          if (t.matches('[data-g-name]')) { grp.name = t.value; syncComboLabels(); return; }
+          const vrow = t.closest('[data-vrow]');
+          if (vrow) {
+            const v = Number(String(vrow.getAttribute('data-vrow') || '').split(':')[1]);
+            const val = grp.values[v];
+            if (val) {
+              if (t.matches('[data-v-text]')) { val.val = t.value; syncComboLabels(); }
+              else if (t.matches('[data-v-price]')) val.price = t.value;
+              else if (t.matches('[data-v-stock]')) val.stock = t.value;
+              else if (t.matches('[data-v-outer]')) val.outer = t.value;
+            }
+          }
+        }
+        return;
+      }
+      const crow = t.closest('[data-ck]');
+      if (crow && comboListEl && comboListEl.contains(crow)) {
+        const k = crow.getAttribute('data-ck');
+        const cb = skuCombos[k] || (skuCombos[k] = { price: '', stock: '', outer: '' });
+        if (t.matches('[data-c-price]')) cb.price = t.value;
+        else if (t.matches('[data-c-stock]')) cb.stock = t.value;
+        else if (t.matches('[data-c-outer]')) cb.outer = t.value;
+      }
     });
 
     drawer.body.addEventListener('change', function (e) {
@@ -2074,17 +2501,42 @@
           break;
         case 'pcCat': {
           if (!t.value) return;
-          const c = cats.find(function (x) { return String(x.channel_cat_id) === String(t.value); });
-          if (!c) return;
-          selectedCat = { id: String(c.channel_cat_id), name: String(c.channel_cat_name || c.channel_cat_id) };
+          const idx = Number(String(t.value).replace(/^c/, ''));
+          const h = catOptions[idx];
+          if (!h) return;
+          const curSp = parseInt(spSel.value, 10);
+          const csp = parseInt(h.sp, 10);
+          selectedCat = { id: h.cid, name: String(h.c.channel_cat_name || h.cid), sp: csp, spName: h.spName || '' };
           dirty = true;
-          renderCatOptions();
+          if (csp !== curSp) {
+            // 全局搜索结果命中其他行业：自动切换「行业」，并用全量缓存重建当前行业类目
+            catSeq++;
+            clearTimeout(catAllTimer);
+            spSel.value = String(csp);
+            const rec = ALL_CATS_CACHE[String(parseInt(bizSel.value, 10))];
+            if (rec && rec.state === 'ready' && rec.list && rec.list.length) {
+              cats = rec.list.filter(function (x) { return parseInt(x.sp_biz_type, 10) === csp; });
+            }
+            if (!cats.length) cats = [h.c];
+            pvSeq++;
+            props = [];
+            pvListEl.innerHTML = '';
+            pvWrap.hidden = true;
+            renderCatOptions();
+            Toast.info('已自动切换行业为「' + (h.spName || csp) + '」');
+          } else {
+            renderCatOptions();
+          }
           loadPv();
           break;
         }
         case 'pcSkuMode':
           dirty = true;
           syncSkuMode();
+          if (modeSel.value === 'multi') {
+            const first = skuGroupsEl.querySelector('[data-g-name]');
+            if (first) { try { first.focus(); } catch (e) {} }
+          }
           break;
         case 'pcExpressWay':
           dirty = true;
