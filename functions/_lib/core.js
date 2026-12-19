@@ -18,11 +18,16 @@ const READ_ONLY_PATHS = [
   '/api/open/trade/refund/refused/reason',
   '/api/open/kami/kind/list',
   '/api/open/kami/kind/info',
-  '/api/open/kami/category/list'
+  '/api/open/kami/category/list',
+  '/api/open/product/category/list',
+  '/api/open/product/pv/list',
+  '/api/open/user/authorize/list',
+  '/api/open/user/address/list'
 ];
 
 /* 写操作路径：成功后清除相关缓存，且响应不缓存 */
 const WRITE_PATHS = [
+  '/api/open/product/create',
   '/api/open/product/edit',
   '/api/open/product/edit/stock',
   '/api/open/product/publish',
